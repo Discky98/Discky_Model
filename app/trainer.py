@@ -19,7 +19,9 @@ from app.config import (
     MODEL_STORE_PATH,
     ensure_data_dirs,
 )
+from app.database import DatabaseManager, DocumentChunk, DocumentRecord, TopicSetting
 from app.gemini_client import GeminiAPIError, embed_text
+from app.vector_store import ChromaVectorStore
 
 STOP_WORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "did", "do", "does",
@@ -159,10 +161,29 @@ def _cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
 
 
 class DisckyTrainer:
-    """Trains and queries a persistent BM25 + optional Gemini embedding index."""
+    """Trains and queries a persistent PostgreSQL + ChromaDB + BM25 index."""
 
-    def __init__(self, store_path: Path = MODEL_STORE_PATH) -> None:
+    def __init__(
+        self,
+        store_path: Path = MODEL_STORE_PATH,
+        db_manager: DatabaseManager | None = None,
+        vector_store: ChromaVectorStore | None = None,
+    ) -> None:
         self.store_path = store_path
+        if db_manager is not None:
+            self.db = db_manager
+        elif store_path == MODEL_STORE_PATH:
+            self.db = DatabaseManager()
+        else:
+            self.db = DatabaseManager(database_url=f"sqlite:///{store_path.with_suffix('.db').as_posix()}")
+
+        if vector_store is not None:
+            self.vector_store = vector_store
+        elif store_path == MODEL_STORE_PATH:
+            self.vector_store = ChromaVectorStore(enabled=True)
+        else:
+            self.vector_store = ChromaVectorStore(enabled=False)
+
         self.state: dict[str, Any] = self._empty_state()
         self.load()
 
@@ -178,7 +199,94 @@ class DisckyTrainer:
             "avg_dl": 0.0,
         }
 
+    def _load_from_db(self) -> bool:
+        with self.db.session() as session:
+            docs = session.query(DocumentRecord).order_by(DocumentRecord.id).all()
+            chunks = session.query(DocumentChunk).order_by(DocumentChunk.chunk_index).all()
+            if not docs and not chunks:
+                return False
+
+            topic_row = session.query(TopicSetting).filter(TopicSetting.id == 1).first()
+            loaded_chunks: list[dict[str, Any]] = []
+            for ch in chunks:
+                entry: dict[str, Any] = {
+                    "id": ch.chunk_id,
+                    "source": ch.source,
+                    "section": ch.section,
+                    "text": ch.content,
+                    "tokens": json.loads(ch.tokens_json or "[]"),
+                }
+                if ch.embedding_json:
+                    entry["embedding"] = json.loads(ch.embedding_json)
+                loaded_chunks.append(entry)
+
+            self.state = {
+                "topic_title": topic_row.topic_title if topic_row else DEFAULT_TOPIC_TITLE,
+                "refusal_message": topic_row.refusal_message if topic_row else DEFAULT_REFUSAL_MESSAGE,
+                "trained_at": topic_row.updated_at.isoformat() if topic_row and topic_row.updated_at else None,
+                "documents": [
+                    {
+                        "filename": d.filename,
+                        "chunks": d.chunk_count,
+                        "characters": d.char_count,
+                    }
+                    for d in docs
+                ],
+                "chunks": loaded_chunks,
+                "vocab_idf": {},
+                "avg_dl": 0.0,
+            }
+            self._rebuild_bm25_index()
+            return True
+
+    def _sync_to_db(self) -> None:
+        with self.db.session() as session:
+            topic_row = session.query(TopicSetting).filter(TopicSetting.id == 1).first()
+            if topic_row is None:
+                topic_row = TopicSetting(
+                    id=1,
+                    topic_title=self.state.get("topic_title", DEFAULT_TOPIC_TITLE),
+                    refusal_message=self.state.get("refusal_message", DEFAULT_REFUSAL_MESSAGE),
+                )
+                session.add(topic_row)
+            else:
+                topic_row.topic_title = self.state.get("topic_title", DEFAULT_TOPIC_TITLE)
+                topic_row.refusal_message = self.state.get("refusal_message", DEFAULT_REFUSAL_MESSAGE)
+                topic_row.updated_at = datetime.now(timezone.utc)
+
+            session.query(DocumentChunk).delete()
+            session.query(DocumentRecord).delete()
+
+            for doc in self.state.get("documents", []):
+                session.add(
+                    DocumentRecord(
+                        filename=doc["filename"],
+                        chunk_count=int(doc.get("chunks", 0)),
+                        char_count=int(doc.get("characters", 0)),
+                    )
+                )
+
+            for idx, ch in enumerate(self.state.get("chunks", [])):
+                session.add(
+                    DocumentChunk(
+                        chunk_id=ch["id"],
+                        source=ch["source"],
+                        section=ch.get("section", ""),
+                        chunk_index=idx,
+                        content=ch["text"],
+                        tokens_json=json.dumps(ch.get("tokens", [])),
+                        embedding_json=json.dumps(ch["embedding"]) if "embedding" in ch else None,
+                    )
+                )
+            session.commit()
+
     def load(self) -> None:
+        try:
+            if self._load_from_db():
+                return
+        except Exception:
+            pass
+
         if self.store_path.exists():
             try:
                 self.state = json.loads(self.store_path.read_text(encoding="utf-8"))
@@ -194,9 +302,15 @@ class DisckyTrainer:
             json.dumps(self.state, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
+        self._sync_to_db()
+        if self.vector_store.available:
+            self.vector_store.clear()
+            self.vector_store.upsert_chunks(self.state.get("chunks", []))
 
     def clear(self) -> dict[str, Any]:
         self.state = self._empty_state()
+        if self.vector_store.available:
+            self.vector_store.clear()
         self.save()
         return self.status()
 
@@ -349,13 +463,18 @@ class DisckyTrainer:
 
         max_bm25 = max(bm25_scores) if bm25_scores else 0.0
 
-        # Optional semantic similarity when chunks have stored embeddings
+        # Optional semantic similarity via ChromaDB or stored Gemini embeddings
         key = (gemini_api_key or GEMINI_API_KEY).strip()
+        chroma_scores: dict[str, float] = {}
         has_embeddings = any("embedding" in c for c in chunks)
+        use_chroma = self.vector_store.available and self.vector_store.count() > 0
         query_vec: list[float] | None = None
-        if has_embeddings and key:
+        if (has_embeddings or use_chroma) and key:
             try:
                 query_vec = embed_text(query, api_key=key)
+                if use_chroma and query_vec is not None:
+                    for hit in self.vector_store.query(query_vec, top_k=max(top_k * 2, 6)):
+                        chroma_scores[hit["id"]] = hit["similarity"]
             except GeminiAPIError:
                 query_vec = None
 
@@ -365,7 +484,11 @@ class DisckyTrainer:
             bm25_norm = (bm25_raw / max_bm25) if max_bm25 > 0 else 0.0
             cov = coverages[idx]
 
-            if query_vec is not None and "embedding" in chunk:
+            if chunk["id"] in chroma_scores:
+                sem_score = chroma_scores[chunk["id"]]
+                combined = 0.45 * bm25_norm + 0.55 * sem_score
+                passes = combined >= 0.42 and (sem_score >= 0.52 or cov > 0)
+            elif query_vec is not None and "embedding" in chunk:
                 sem_score = max(0.0, _cosine_similarity(query_vec, chunk["embedding"]))
                 combined = 0.45 * bm25_norm + 0.55 * sem_score
                 passes = combined >= 0.42 and (sem_score >= 0.52 or cov > 0)
@@ -392,6 +515,14 @@ class DisckyTrainer:
         return [item for _, item in ranked[:top_k]]
 
     def status(self) -> dict[str, Any]:
+        vector_count = self.vector_store.count() if self.vector_store.available else 0
+        if vector_count > 0:
+            vector_backend = "chromadb"
+        elif self.vector_store.available:
+            vector_backend = "chromadb_ready"
+        else:
+            vector_backend = "bm25_local"
+
         return {
             "topic_title": self.state.get("topic_title", DEFAULT_TOPIC_TITLE),
             "refusal_message": self.state.get("refusal_message", DEFAULT_REFUSAL_MESSAGE),
@@ -400,4 +531,7 @@ class DisckyTrainer:
             "total_chunks": len(self.state.get("chunks", [])),
             "has_embeddings": any("embedding" in c for c in self.state.get("chunks", [])),
             "gemini_configured": bool(GEMINI_API_KEY),
+            "database_backend": self.db.backend_name(),
+            "vector_backend": vector_backend,
+            "vector_count": vector_count,
         }
