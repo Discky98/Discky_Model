@@ -118,13 +118,20 @@ def chunk_text(
             while start < len(para):
                 end = min(start + chunk_size, len(para))
                 if end < len(para):
-                    split_at = para.rfind(" ", start, end)
-                    if split_at > start + 50:
-                        end = split_at
+                    nl_split = para.rfind("\n", start + 50, end)
+                    sp_split = para.rfind(" ", start + 50, end)
+                    if nl_split != -1:
+                        end = nl_split
+                    elif sp_split != -1:
+                        end = sp_split
                 _flush(para[start:end], current_section)
                 if end >= len(para):
                     break
-                start = max(end - overlap, start + step // 2)
+                next_start = max(end - overlap, start + step // 2)
+                # Snap forward to a line or word boundary so chunks never start mid-word
+                while next_start < end and not para[next_start - 1].isspace():
+                    next_start += 1
+                start = next_start if next_start < len(para) else end
             continue
 
         candidate = f"{buffer}\n\n{para}" if buffer else para
