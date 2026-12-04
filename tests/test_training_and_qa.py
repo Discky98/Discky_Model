@@ -7,10 +7,12 @@ from pathlib import Path
 import pymupdf
 from fastapi.testclient import TestClient
 
+from app.database import DatabaseManager, normalize_database_url
 from app.document_loader import extract_text_from_bytes
 from app.qa_engine import DisckyQAEngine
 from app.server import create_app
 from app.trainer import DisckyTrainer
+from app.vector_store import ChromaVectorStore
 
 
 def _make_sample_pdf_bytes(text: str) -> bytes:
@@ -188,3 +190,57 @@ def test_ai_guide_specific_qa(tmp_path: Path) -> None:
     )
     assert followup["allowed"] is True
     assert "Forbes" in followup["answer"] or "Creativity" in followup["answer"]
+
+
+def test_database_and_session_persistence(tmp_path: Path, monkeypatch) -> None:
+    # Verify Neon URL normalization (mock driver detection when psycopg isn't installed yet)
+    monkeypatch.setattr("app.database._detect_postgres_driver", lambda: "psycopg")
+    neon_url = normalize_database_url(
+        "postgres://user:pass@ep-cool-123.us-east-2.aws.neon.tech/neondb?sslmode=require"
+    )
+    assert neon_url.startswith("postgresql+psycopg://")
+    assert "sslmode=require" in neon_url
+
+    # Verify DB-backed trainer reload & session persistence via FastAPI
+    db = DatabaseManager(database_url=f"sqlite:///{(tmp_path / 'test_db.db').as_posix()}")
+    assert db.health_check() is True
+
+    store_path = tmp_path / "db_store.json"
+    trainer = DisckyTrainer(
+        store_path=store_path,
+        db_manager=db,
+        vector_store=ChromaVectorStore(enabled=False),
+    )
+    trainer.train(
+        items=[("faq.txt", "Product: Discky DB Edition.\nDatabase: Neon PostgreSQL + ChromaDB.")],
+        topic_title="DB Spec",
+    )
+
+    # Remove JSON file and verify trainer reloads seamlessly from SQL database
+    store_path.unlink()
+    reloaded = DisckyTrainer(
+        store_path=store_path,
+        db_manager=db,
+        vector_store=ChromaVectorStore(enabled=False),
+    )
+    assert reloaded.status()["total_chunks"] >= 1
+    assert reloaded.status()["topic_title"] == "DB Spec"
+    assert reloaded.status()["database_backend"] == "sqlite"
+
+    # Verify chat session persistence endpoints
+    app = create_app(store_path=tmp_path / "sess_store.json", seed_default=True)
+    client = TestClient(app)
+    ask_res = client.post(
+        "/api/ask",
+        json={"query": "hi", "session_id": "sess_db_test"},
+    )
+    assert ask_res.status_code == 200
+    assert ask_res.json()["reply_type"] == "conversational"
+
+    sessions_res = client.get("/api/sessions")
+    assert sessions_res.status_code == 200
+    sessions = sessions_res.json()
+    assert any(s["id"] == "sess_db_test" and len(s["messages"]) == 2 for s in sessions)
+
+    del_res = client.delete("/api/sessions/sess_db_test")
+    assert del_res.status_code == 200
