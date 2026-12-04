@@ -12,12 +12,13 @@ from pydantic import BaseModel, Field
 from app.config import (
     DEFAULT_REFUSAL_MESSAGE,
     DEFAULT_TOPIC_TITLE,
+    DOCS_DIR,
     FRONTEND_DIR,
     MODEL_STORE_PATH,
     UPLOADS_DIR,
     ensure_data_dirs,
 )
-from app.document_loader import extract_text_from_bytes
+from app.document_loader import discover_documents, extract_text_from_bytes, load_document_file
 from app.qa_engine import DisckyQAEngine
 from app.trainer import DisckyTrainer
 
@@ -50,21 +51,39 @@ class AskRequest(BaseModel):
     gemini_api_key: str | None = None
 
 
-def create_app(store_path: Path = MODEL_STORE_PATH, seed_default: bool = True) -> FastAPI:
+def create_app(
+    store_path: Path = MODEL_STORE_PATH,
+    seed_default: bool = True,
+    docs_dir: Path = DOCS_DIR,
+) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     ensure_data_dirs()
     trainer = DisckyTrainer(store_path=store_path)
 
     if seed_default and not store_path.exists():
-        trainer.train(
-            items=[("discky_core_docs.txt", DEFAULT_STARTER_DOC)],
-            topic_title=DEFAULT_TOPIC_TITLE,
-            refusal_message=(
-                "I'm Discky, and I am strictly trained on Discky Core Documentation—"
-                "I cannot answer questions outside that topic."
-            ),
-            replace_existing=True,
-        )
+        disk_docs = discover_documents(docs_dir)
+        if disk_docs:
+            items = [load_document_file(p) for p in disk_docs]
+            topic = disk_docs[0].stem.replace("_", " ").title() if len(disk_docs) == 1 else "Trained Documents"
+            trainer.train(
+                items=items,
+                topic_title=topic,
+                refusal_message=(
+                    f"I'm Discky, and I am strictly trained on {topic}—"
+                    "I cannot answer questions outside that document."
+                ),
+                replace_existing=True,
+            )
+        else:
+            trainer.train(
+                items=[("discky_core_docs.txt", DEFAULT_STARTER_DOC)],
+                topic_title=DEFAULT_TOPIC_TITLE,
+                refusal_message=(
+                    "I'm Discky, and I am strictly trained on Discky Core Documentation—"
+                    "I cannot answer questions outside that topic."
+                ),
+                replace_existing=True,
+            )
 
     qa_engine = DisckyQAEngine(trainer=trainer)
     api = FastAPI(title="Discky Document-Trained AI API", version="1.0.0")
