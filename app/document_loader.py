@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import Iterable
 
-import fitz  # PyMuPDF
+import pymupdf
 
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".pdf", ".json", ".csv", ".log"}
 
@@ -24,7 +24,7 @@ def _decode_bytes(raw: bytes) -> str:
 
 def _extract_pdf_bytes(raw: bytes) -> str:
     pages: list[str] = []
-    with fitz.open(stream=raw, filetype="pdf") as doc:
+    with pymupdf.open(stream=raw, filetype="pdf") as doc:
         for idx, page in enumerate(doc, start=1):
             text = page.get_text("text").strip()
             if text:
