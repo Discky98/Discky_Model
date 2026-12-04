@@ -117,6 +117,13 @@
       prompts = PRESETS.discky.prompts;
     } else if (state.topicTitle === PRESETS.clinic.title) {
       prompts = PRESETS.clinic.prompts;
+    } else if (/artificial intelligence/i.test(state.topicTitle)) {
+      prompts = [
+        { label: 'What technology does AI require?', query: 'What technology does AI require?', inScope: true },
+        { label: 'What is Quill?', query: 'What is Quill?', inScope: true },
+        { label: 'Disadvantages of AI?', query: 'What are the disadvantages of Artificial Intelligence?', inScope: true },
+        { label: 'Capital of France? (Out of scope)', query: 'What is the capital of France?', inScope: false },
+      ];
     } else {
       prompts = [
         {
