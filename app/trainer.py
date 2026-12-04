@@ -56,13 +56,28 @@ def tokenize(text: str) -> list[str]:
     return tokens
 
 
+def _is_section_heading(block: str) -> bool:
+    """Detect standalone section headings (short, single-line, no trailing sentence period)."""
+    if "\n" in block:
+        return False
+    if block.startswith("#"):
+        return True
+    if len(block) > 78:
+        return False
+    if block.startswith(("•", "-", "*")) or re.match(r"^\d+\.\s", block):
+        return False
+    if block.endswith("."):
+        return False
+    return True
+
+
 def chunk_text(
     text: str,
     source: str,
     chunk_size: int = CHUNK_SIZE,
     overlap: int = CHUNK_OVERLAP,
 ) -> list[dict[str, Any]]:
-    """Split a document into overlapping paragraph-aware text chunks."""
+    """Split a document into section-aware overlapping text chunks."""
     cleaned = re.sub(r"\r\n?", "\n", text).strip()
     if not cleaned:
         return []
@@ -70,8 +85,9 @@ def chunk_text(
     paragraphs = [p.strip() for p in re.split(r"\n{2,}", cleaned) if p.strip()]
     chunks: list[dict[str, Any]] = []
     buffer = ""
+    current_section = ""
 
-    def _flush(buf: str) -> None:
+    def _flush(buf: str, section: str) -> None:
         piece = buf.strip()
         if not piece:
             return
@@ -79,15 +95,23 @@ def chunk_text(
             {
                 "id": f"{source}::chunk_{len(chunks)}",
                 "source": source,
+                "section": section,
                 "text": piece,
             }
         )
 
     for para in paragraphs:
+        if _is_section_heading(para):
+            if buffer:
+                _flush(buffer, current_section)
+                buffer = ""
+            current_section = para.lstrip("#").strip()
+            continue
+
         # If a single paragraph is larger than chunk_size, split by lines/words
         if len(para) > chunk_size:
             if buffer:
-                _flush(buffer)
+                _flush(buffer, current_section)
                 buffer = ""
             start = 0
             step = max(chunk_size - overlap, 100)
@@ -97,7 +121,7 @@ def chunk_text(
                     split_at = para.rfind(" ", start, end)
                     if split_at > start + 50:
                         end = split_at
-                _flush(para[start:end])
+                _flush(para[start:end], current_section)
                 if end >= len(para):
                     break
                 start = max(end - overlap, start + step // 2)
@@ -107,12 +131,11 @@ def chunk_text(
         if len(candidate) <= chunk_size:
             buffer = candidate
         else:
-            _flush(buffer)
-            tail = buffer[-overlap:] if overlap > 0 and len(buffer) > overlap else ""
-            buffer = f"{tail}\n\n{para}".strip() if tail else para
+            _flush(buffer, current_section)
+            buffer = para
 
     if buffer:
-        _flush(buffer)
+        _flush(buffer, current_section)
 
     return chunks
 
@@ -181,7 +204,12 @@ class DisckyTrainer:
         doc_freqs: Counter[str] = Counter()
         total_len = 0
         for chunk in chunks:
-            tokens = tokenize(chunk["text"])
+            combined_text = (
+                f"{chunk['section']}\n{chunk['text']}"
+                if chunk.get("section")
+                else chunk["text"]
+            )
+            tokens = tokenize(combined_text)
             chunk["tokens"] = tokens
             chunk["length"] = len(tokens)
             total_len += len(tokens)
@@ -288,18 +316,26 @@ class DisckyTrainer:
             c_tokens = chunk.get("tokens") or tokenize(chunk["text"])
             dl = len(c_tokens) or 1
             tf_counts = Counter(c_tokens)
+            sec_tokens = set(tokenize(chunk.get("section", "")))
 
             score = 0.0
-            matched_terms = 0
+            matched_non_generic = False
             for term in q_tokens:
                 tf = tf_counts.get(term, 0)
                 if tf > 0:
-                    matched_terms += 1
                     term_idf = idf.get(term, 1.0)
+                    if term_idf > 0.45 or len(chunks) <= 3:
+                        matched_non_generic = True
                     denom = tf + k1 * (1.0 - b + b * (dl / avg_dl))
                     score += term_idf * ((tf * (k1 + 1.0)) / denom)
 
+            sec_overlap = len(q_set.intersection(sec_tokens))
+            if sec_overlap > 0:
+                score *= 1.0 + 0.18 * sec_overlap
+
             coverage = len(q_set.intersection(tf_counts.keys())) / max(len(q_set), 1)
+            if len(q_set) >= 2 and not matched_non_generic and coverage < 1.0:
+                coverage = 0.0
             # Mild boost when multiple distinct query words appear together
             bm25_scores.append(score * (0.65 + 0.35 * coverage))
             coverages.append(coverage)
@@ -338,6 +374,7 @@ class DisckyTrainer:
                         {
                             "id": chunk["id"],
                             "source": chunk["source"],
+                            "section": chunk.get("section", ""),
                             "text": chunk["text"],
                             "score": round(combined, 4),
                         },
