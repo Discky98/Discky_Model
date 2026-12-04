@@ -10,32 +10,117 @@ from app.gemini_client import GeminiAPIError, generate_strict_answer
 from app.trainer import DisckyTrainer, tokenize
 
 
-def _extract_relevant_sentences(query: str, chunks: list[dict[str, Any]], max_sentences: int = 4) -> str:
-    """Select the highest-scoring sentences from matched chunks for local QA."""
+def _split_specific_blocks(text: str) -> list[str]:
+    """Split chunk text into logical paragraphs/items while keeping key-value lines distinct."""
+    blocks: list[str] = []
+    for para in re.split(r"\n{2,}", text.strip()):
+        p = para.strip()
+        if not p:
+            continue
+        lines = [ln.strip() for ln in p.splitlines() if ln.strip()]
+        # If lines look like standalone bullets or Key: Value entries, keep each line as its own block
+        if len(lines) > 1 and all(
+            ln.startswith(("•", "-", "*")) or re.match(r"^[A-Za-z0-9 &/()'-]{2,40}:\s", ln)
+            for ln in lines
+        ):
+            blocks.extend(lines)
+        else:
+            blocks.append(p)
+    return blocks
+
+
+def _extract_specific_answer(
+    query: str,
+    chunks: list[dict[str, Any]],
+    vocab_idf: dict[str, float],
+    all_chunks: list[dict[str, Any]],
+) -> str:
+    """Return the most specific section, bullet, or paragraph from matched chunks."""
     q_tokens = set(tokenize(query))
+
+    # 1. Check if the user is asking for an entire named section (e.g. "disadvantages of AI")
+    #    Only trigger section-summary mode when the query matches a section heading and doesn't
+    #    specify a narrower sub-item token.
+    section_groups: dict[str, list[dict[str, Any]]] = {}
+    for ch in all_chunks:
+        sec = ch.get("section", "").strip()
+        if sec:
+            section_groups.setdefault(sec, []).append(ch)
+
+    best_section = ""
+    best_sec_score = 0.0
+    for sec in section_groups:
+        sec_tokens = set(tokenize(sec))
+        overlap = q_tokens.intersection(sec_tokens)
+        if not overlap:
+            continue
+        # Require at least one distinctive token (not just generic document words)
+        distinctive = [t for t in overlap if vocab_idf.get(t, 1.0) > 0.45 or len(sec_tokens) <= 2]
+        if not distinctive:
+            continue
+        sec_ratio = len(overlap) / max(len(sec_tokens), 1)
+        q_in_sec = len(overlap) / max(len(q_tokens), 1)
+        if sec_ratio >= 0.5 and q_in_sec >= 0.5:
+            score = sum(vocab_idf.get(t, 1.0) for t in overlap) + sec_ratio
+            if score > best_sec_score:
+                best_sec_score = score
+                best_section = sec
+
+    # Check if any individual block has a stronger rare-term match outside the section title
+    if best_section:
+        sec_tokens = set(tokenize(best_section))
+        extra_q_tokens = q_tokens - sec_tokens
+        has_narrower_target = any(
+            vocab_idf.get(t, 1.0) > 0.6 for t in extra_q_tokens
+        )
+        if not has_narrower_target:
+            sec_chunks = section_groups[best_section]
+            lines: list[str] = []
+            for ch in sec_chunks:
+                for block in _split_specific_blocks(ch["text"]):
+                    first_line = block.splitlines()[0].strip()
+                    # If numbered items exist, show the numbered title + first sentence cleanly
+                    if re.match(r"^\d+\.\s", first_line):
+                        lines.append(block)
+                    else:
+                        lines.append(block)
+            return f"{best_section}:\n\n" + "\n\n".join(lines[:10])
+
+    # 2. Otherwise score every logical paragraph / bullet / key-value block using IDF weights
     scored: list[tuple[float, str]] = []
     seen: set[str] = set()
 
     for chunk_rank, chunk in enumerate(chunks):
-        # Split on newlines or sentence endings while keeping structured key-value lines intact
-        raw_parts = re.split(r"\n+|(?<=[.!?])\s+", chunk["text"])
-        for part in raw_parts:
-            sentence = part.strip()
-            if not sentence or sentence in seen:
+        for block in _split_specific_blocks(chunk["text"]):
+            if block in seen:
                 continue
-            seen.add(sentence)
-            s_tokens = set(tokenize(sentence))
-            overlap = len(q_tokens.intersection(s_tokens))
-            if overlap > 0:
-                score = overlap + (0.15 / (chunk_rank + 1))
-                scored.append((score, sentence))
+            seen.add(block)
+            b_tokens = set(tokenize(block))
+            overlap = q_tokens.intersection(b_tokens)
+            if not overlap:
+                continue
+
+            idf_score = sum(vocab_idf.get(t, 1.0) for t in overlap)
+            cov_bonus = (len(overlap) / max(len(q_tokens), 1)) * 1.5
+            # Small boost if query terms appear in the first line / item title
+            title_tokens = set(tokenize(block.splitlines()[0]))
+            title_bonus = 0.6 * len(q_tokens.intersection(title_tokens))
+            rank_bonus = 0.15 / (chunk_rank + 1)
+
+            total = idf_score + cov_bonus + title_bonus + rank_bonus
+            scored.append((total, block))
 
     if not scored:
         return chunks[0]["text"]
 
     scored.sort(key=lambda item: item[0], reverse=True)
-    selected = [s for _, s in scored[:max_sentences]]
-    return "\n".join(selected)
+    top_score, top_block = scored[0]
+
+    # Include a second block only if it is nearly tied with the top block (e.g., complementary fact)
+    selected = [top_block]
+    if len(scored) > 1 and scored[1][0] >= top_score * 0.88:
+        selected.append(scored[1][1])
+    return "\n\n".join(selected)
 
 
 class DisckyQAEngine:
@@ -113,7 +198,12 @@ class DisckyQAEngine:
                     "engine": "gemini",
                 }
 
-        local_answer = _extract_relevant_sentences(cleaned_query, matches)
+        local_answer = _extract_specific_answer(
+            cleaned_query,
+            matches,
+            vocab_idf=self.trainer.state.get("vocab_idf", {}),
+            all_chunks=self.trainer.state.get("chunks", []),
+        )
         return {
             "allowed": True,
             "answer": local_answer,
