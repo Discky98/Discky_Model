@@ -420,7 +420,11 @@ class DisckyTrainer:
         if not chunks:
             return []
 
+        # Duration questions often have answers expressed only in time units.
+        duration = bool(re.search(r"\bhow long\b.*\btake\b", query, re.I))
         q_tokens = tokenize(query)
+        if duration:
+            q_tokens = [t for t in q_tokens if t not in {"long", "take"}]
         if not q_tokens:
             return []
 
@@ -497,6 +501,11 @@ class DisckyTrainer:
                 combined = bm25_raw
                 passes = bm25_raw >= min_score and cov >= (0.34 if len(q_set) >= 2 else 1.0)
 
+            if duration and not re.search(
+                r"\b(?:milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?|instant(?:ly)?)\b|\d\s*(?:ms|s|min|h|hrs?)\b",
+                chunk["text"], re.I,
+            ):
+                continue
             if passes:
                 ranked.append(
                     (
