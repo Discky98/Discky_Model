@@ -134,3 +134,36 @@ def test_fastapi_endpoints_and_static_links(tmp_path: Path) -> None:
     del_resp = client.delete("/api/documents")
     assert del_resp.status_code == 200
     assert del_resp.json()["total_chunks"] == 0
+
+
+def test_ai_guide_specific_qa(tmp_path: Path) -> None:
+    guide_path = Path("data/docs/artificial_intelligence_guide.txt")
+    assert guide_path.exists()
+
+    trainer = DisckyTrainer(store_path=tmp_path / "ai_guide_store.json")
+    status = trainer.train(
+        items=[(guide_path.name, guide_path.read_text(encoding="utf-8"))],
+        topic_title="Artificial Intelligence Guide",
+        refusal_message="Strictly outside Artificial Intelligence Guide.",
+    )
+    assert status["total_chunks"] >= 15
+
+    qa = DisckyQAEngine(trainer)
+
+    quill = qa.answer("What is Quill?")
+    assert quill["allowed"] is True
+    assert "No Creativity" in quill["answer"]
+    assert "Forbes" in quill["answer"]
+
+    gpus = qa.answer("How do GPUs help AI?")
+    assert gpus["allowed"] is True
+    assert "Graphical Processing Units" in gpus["answer"]
+
+    disadvantages = qa.answer("What are the disadvantages of Artificial Intelligence?")
+    assert disadvantages["allowed"] is True
+    assert "High Costs" in disadvantages["answer"]
+    assert "No Improvement" in disadvantages["answer"]
+
+    out_of_scope = qa.answer("What is the price of an iPhone in AI?")
+    assert out_of_scope["allowed"] is False
+    assert out_of_scope["answer"] == "Strictly outside Artificial Intelligence Guide."
