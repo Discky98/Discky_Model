@@ -55,7 +55,7 @@ class ChatTurn(BaseModel):
 
 class AskRequest(BaseModel):
     query: str = Field(..., min_length=1)
-    engine_mode: Literal["local", "gemini"] = "local"
+    engine_mode: Literal["local", "gemini"] | None = None
     gemini_api_key: str | None = None
     session_id: str | None = None
     history: list[ChatTurn] = Field(default_factory=list)
@@ -141,7 +141,11 @@ def create_app(
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
             # Save uploaded file copy for traceability
-            (UPLOADS_DIR / filename).write_bytes(raw)
+            from app.storage import archive_upload
+            try:
+                archive_upload(filename, raw)
+            except Exception as exc:
+                raise HTTPException(503, "Document storage failed") from exc
             items.append((filename, text))
 
         if not items:
@@ -163,7 +167,7 @@ def create_app(
     def ask_question(payload: AskRequest) -> dict:
         result = qa_engine.answer(
             query=payload.query,
-            engine_mode=payload.engine_mode,
+            engine_mode=payload.engine_mode or ("gemini" if payload.gemini_api_key or trainer.status()["gemini_configured"] else "local"),
             gemini_api_key=payload.gemini_api_key,
             history=[turn.model_dump() for turn in payload.history],
         )
