@@ -117,6 +117,7 @@ Cancellation Policy: Please notify us at least 24 hours before your appointment 
     }
 
     // Fallback when opened directly as a static file without Python server
+    if (engineMode === 'gemini') throw new Error('Start the Python server to use Gemini.');
     return evaluateLocalFallback(query, topicContent, refusalMessage);
   }
 
