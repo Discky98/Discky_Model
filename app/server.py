@@ -45,10 +45,16 @@ class TrainTextRequest(BaseModel):
     use_gemini_embeddings: bool = False
 
 
+class ChatTurn(BaseModel):
+    role: str
+    text: str
+
+
 class AskRequest(BaseModel):
     query: str = Field(..., min_length=1)
     engine_mode: Literal["local", "gemini"] = "local"
     gemini_api_key: str | None = None
+    history: list[ChatTurn] = Field(default_factory=list)
 
 
 def create_app(
@@ -155,6 +161,7 @@ def create_app(
             query=payload.query,
             engine_mode=payload.engine_mode,
             gemini_api_key=payload.gemini_api_key,
+            history=[turn.model_dump() for turn in payload.history],
         )
 
     @api.delete("/api/documents")
