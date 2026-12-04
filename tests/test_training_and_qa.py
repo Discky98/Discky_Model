@@ -167,3 +167,24 @@ def test_ai_guide_specific_qa(tmp_path: Path) -> None:
     out_of_scope = qa.answer("What is the price of an iPhone in AI?")
     assert out_of_scope["allowed"] is False
     assert out_of_scope["answer"] == "Strictly outside Artificial Intelligence Guide."
+
+    # Conversational greetings, overview, and follow-up turns
+    hi = qa.answer("hi")
+    assert hi["allowed"] is True
+    assert hi["reply_type"] == "conversational"
+    assert "Artificial Intelligence Guide" in hi["answer"]
+
+    meta = qa.answer("what can you do?")
+    assert meta["allowed"] is True
+    assert meta["reply_type"] == "conversational"
+    assert "Disadvantages of Artificial Intelligence" in meta["answer"]
+
+    followup = qa.answer(
+        "tell me more about that",
+        history=[
+            {"role": "user", "text": "What is Quill?"},
+            {"role": "ai", "text": quill["answer"]},
+        ],
+    )
+    assert followup["allowed"] is True
+    assert "Forbes" in followup["answer"] or "Creativity" in followup["answer"]
