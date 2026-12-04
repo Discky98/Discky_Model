@@ -129,14 +129,14 @@ def _resolve_followup_query(query: str, history: Sequence[dict]) -> str:
     return f"{query} {' '.join(context_snippets)}"
 
 
-def _extract_conversational_answer(
+def _extract_document_answer(
     query: str,
     topic_title: str,
     chunks: list[dict[str, Any]],
     vocab_idf: dict[str, float],
     all_chunks: list[dict[str, Any]],
 ) -> str:
-    """Build a natural, specific chatbot reply strictly from matched document content."""
+    """Select relevant passages from the document index."""
     q_tokens = set(tokenize(query))
 
     # 1. Check if the user is asking for an entire named section
@@ -175,9 +175,9 @@ def _extract_conversational_answer(
                 for block in _split_specific_blocks(ch["text"]):
                     formatted_items.append(_format_block_conversational(block))
             if len(formatted_items) == 1:
-                return f"According to **{topic_title}** (*{best_section}*):\n\n{formatted_items[0]}"
+                return formatted_items[0]
             body = "\n\n".join(formatted_items[:10])
-            return f"Here is what **{topic_title}** covers under **{best_section}**:\n\n{body}"
+            return body
 
     # 2. Score specific blocks (numbered item, bullet, key-value, or paragraph)
     scored: list[tuple[float, str, str]] = []
@@ -205,27 +205,28 @@ def _extract_conversational_answer(
 
     if not scored:
         cleaned = _deduplicate_sentences(chunks[0]["text"], max_sentences=3)
-        return f"Based on **{topic_title}**:\n\n{cleaned}"
+        return cleaned
 
     scored.sort(key=lambda item: item[0], reverse=True)
     top_score, top_block, top_section = scored[0]
 
     formatted_top = _format_block_conversational(top_block)
     if len(formatted_top) > 550 and not re.match(r"^(\*\*\d+\.|•)", formatted_top):
-        formatted_top = _deduplicate_sentences(formatted_top, max_sentences=3)
+        # Rank before truncating so evidence late in a paragraph survives.
+        sentences = re.split(r"(?<=[.!?])\s+", formatted_top)
+        def relevance(i):
+            shared = q_tokens.intersection(tokenize(sentences[i]))
+            return sum(vocab_idf.get(t, 1.0) for t in shared)
+        ranked = sorted(range(len(sentences)), key=relevance, reverse=True)
+        chosen = sorted(i for i in ranked[:3] if relevance(i) > 0)
+        formatted_top = " ".join(sentences[i] for i in chosen) or formatted_top
 
     selected = [formatted_top]
     if len(scored) > 1 and scored[1][0] >= top_score * 0.9:
         second_fmt = _format_block_conversational(scored[1][1])
         if second_fmt != formatted_top and len(second_fmt) <= 450:
             selected.append(second_fmt)
-
-    prefix = (
-        f"According to **{topic_title}** (*{top_section}*):"
-        if top_section
-        else f"According to **{topic_title}**:"
-    )
-    return f"{prefix}\n\n" + "\n\n".join(selected)
+    return "\n\n".join(selected)
 
 
 class DisckyQAEngine:
@@ -244,16 +245,9 @@ class DisckyQAEngine:
         sections = _get_section_titles(chunks)
 
         if _GREETING_RE.match(query):
-            section_hint = (
-                f" You can ask me about **{', '.join(sections[:4])}**"
-                + (" and more." if len(sections) > 4 else ".")
-                if sections
-                else ""
-            )
             return {
-                "allowed": True,
-                "reply_type": "conversational",
-                "answer": f"Hi! I'm **Discky**, your AI assistant trained on **{topic}**.{section_hint} What would you like to know?",
+                "allowed": True, "reply_type": "conversational",
+                "answer": topic,
                 "sources": [],
                 "engine": "conversational",
             }
@@ -262,7 +256,7 @@ class DisckyQAEngine:
             return {
                 "allowed": True,
                 "reply_type": "conversational",
-                "answer": f"You're welcome! Let me know if you have any other questions about **{topic}**.",
+                "answer": topic,
                 "sources": [],
                 "engine": "conversational",
             }
@@ -274,8 +268,8 @@ class DisckyQAEngine:
                 "allowed": True,
                 "reply_type": "conversational",
                 "answer": (
-                    f"I'm **Discky**, trained on **{topic}** ({doc_names}, {status['total_chunks']} chunks).\n\n"
-                    f"Here are the topics you can ask me about:\n{sec_list}"
+                    f"**{topic}** ({doc_names})\n\n"
+                    + sec_list
                 ),
                 "sources": [],
                 "engine": "conversational",
@@ -312,13 +306,58 @@ class DisckyQAEngine:
                 "engine": engine_mode,
             }
 
+        key = (gemini_api_key or GEMINI_API_KEY).strip()
+        effective_query = _resolve_followup_query(cleaned_query, history or [])
+        if engine_mode == "gemini":
+            # Include the full small corpus even when the question shares no keywords.
+            ranked = self.trainer.search(effective_query, top_k=32, gemini_api_key=key)
+            matches = []
+            seen = set()
+            remaining = 60000
+            for chunk in [*ranked, *self.trainer.state["chunks"]]:
+                text = "\n".join(filter(None, [chunk.get("section"), chunk["text"]])).strip()
+                if not text or text in seen:
+                    continue
+                seen.add(text)
+                matches.append({"text": text[:remaining]})
+                remaining -= len(text)
+                if remaining <= 0:
+                    break
+            try:
+                allowed, answer_text = generate_strict_answer(
+                    query=cleaned_query.strip("* "),
+                    topic_title=status["topic_title"],
+                    refusal_message=refusal_message,
+                    context_chunks=matches,
+                    api_key=key,
+                    history=history,
+                )
+                if not allowed:
+                    outline = paired_outline(cleaned_query, self.trainer.state["chunks"])
+                    if outline:
+                        return {"allowed": True, "reply_type": "grounded", "answer": outline,
+                                "sources": [], "engine": "document_outline"}
+                return {
+                    "allowed": allowed,
+                    "reply_type": "grounded" if allowed else "refusal",
+                    "answer": answer_text,
+                    "sources": [],
+                    "engine": "gemini",
+                }
+            except GeminiAPIError as exc:
+                return {
+                    "allowed": False,
+                    "reply_type": "error",
+                    "answer": f"Gemini API Error: {exc}",
+                    "sources": [],
+                    "engine": "gemini",
+                }
+
         # Handle greetings, thanks, and document overview questions conversationally
         conv = self._handle_conversational_intent(cleaned_query, status)
         if conv is not None:
             return conv
 
-        key = (gemini_api_key or GEMINI_API_KEY).strip()
-        effective_query = _resolve_followup_query(cleaned_query, history or [])
         matches = self.trainer.search(effective_query, top_k=4, gemini_api_key=key)
 
         if not matches:
@@ -339,33 +378,7 @@ class DisckyQAEngine:
             for m in matches
         ]
 
-        if engine_mode == "gemini":
-            try:
-                allowed, answer_text = generate_strict_answer(
-                    query=cleaned_query,
-                    topic_title=status["topic_title"],
-                    refusal_message=refusal_message,
-                    context_chunks=matches,
-                    api_key=key,
-                    history=history,
-                )
-                return {
-                    "allowed": allowed,
-                    "reply_type": "grounded" if allowed else "refusal",
-                    "answer": answer_text,
-                    "sources": sources if allowed else [],
-                    "engine": "gemini",
-                }
-            except GeminiAPIError as exc:
-                return {
-                    "allowed": False,
-                    "reply_type": "refusal",
-                    "answer": f"Gemini API Error: {exc}",
-                    "sources": [],
-                    "engine": "gemini",
-                }
-
-        local_answer = _extract_conversational_answer(
+        local_answer = _extract_document_answer(
             effective_query,
             topic_title=status["topic_title"],
             chunks=matches,
@@ -379,3 +392,22 @@ class DisckyQAEngine:
             "sources": sources,
             "engine": "local",
         }
+
+def paired_outline(query, chunks):
+    """Recover an exact two-section request using only numbered document headings."""
+    match = re.fullmatch(r"([\w-]+) and ([\w-]+) (of .+)", query.strip("* ?.").casefold())
+    if not match:
+        return None
+    sections = []
+    for label in match.groups()[:2]:
+        title = f"{label} {match[3]}"
+        items = []
+        for chunk in chunks:
+            section = chunk.get("section", "")
+            if section.casefold() == title:
+                heading = section
+                items.extend(re.findall(r"(?m)^\d+[.)]\s+[^\n]+", chunk["text"]))
+        if not items:
+            return None
+        sections.append("**" + heading + "**\n" + "\n".join(dict.fromkeys(items)))
+    return "\n\n".join(sections)
