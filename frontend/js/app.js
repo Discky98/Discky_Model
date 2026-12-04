@@ -15,6 +15,8 @@
     voiceEnabled: true,
     backendOnline: false,
     serverHasGeminiKey: false,
+    databaseBackend: 'sqlite',
+    vectorBackend: 'bm25_local',
     trainedDocs: [],
     chunkCount: 0,
     trainTab: 'upload',
@@ -90,10 +92,13 @@
     }
 
     if (headerBadgeEl) {
-      headerBadgeEl.textContent =
-        state.backendOnline && state.chunkCount > 0
-          ? `Trained · ${state.chunkCount} chunks`
-          : 'Zero-Hallucination Mode';
+      if (state.backendOnline && state.chunkCount > 0) {
+        const dbLabel = state.databaseBackend === 'postgresql' ? 'Neon Postgres' : 'SQLite';
+        const vecLabel = state.vectorBackend === 'chromadb' ? 'ChromaDB' : 'BM25';
+        headerBadgeEl.textContent = `${state.chunkCount} chunks · ${dbLabel} · ${vecLabel}`;
+      } else {
+        headerBadgeEl.textContent = 'Zero-Hallucination Mode';
+      }
     }
 
     if (engineBadge) {
@@ -380,6 +385,7 @@
         query,
         engineMode: state.engineMode,
         geminiApiKey: state.geminiApiKey,
+        sessionId: session.id,
         history: priorHistory,
         topicTitle: state.topicTitle,
         topicContent: state.topicContent,
@@ -508,7 +514,7 @@
     const saveBtn = document.getElementById('saveTrainBtn');
 
     if (state.trainTab === 'upload' && state.selectedFiles.length === 0) {
-      if (feedback) feedback.textContent = 'Please select at least one document file (.pdf, .txt, .md, .json, .csv).';
+      if (feedback) feedback.textContent = 'Please select at least one document file (.pdf, .docx, .txt, .md, .json, .csv).';
       return;
     }
 
@@ -536,7 +542,7 @@
           const fileInput = document.getElementById('docFileInput');
           if (fileInput) fileInput.value = '';
           const fileLabel = document.getElementById('selectedFilesLabel');
-          if (fileLabel) fileLabel.textContent = 'Drop .pdf, .txt, .md, .json, or .csv here or click to browse';
+          if (fileLabel) fileLabel.textContent = 'Drop .pdf, .docx, .txt, .md, .json, or .csv here or click to browse';
         } else {
           status = await trainText({
             topicTitle,
@@ -625,6 +631,8 @@
     if (!status) return;
     state.backendOnline = true;
     state.serverHasGeminiKey = Boolean(status.gemini_configured);
+    state.databaseBackend = status.database_backend || 'sqlite';
+    state.vectorBackend = status.vector_backend || 'bm25_local';
     state.topicTitle = status.topic_title || state.topicTitle;
     state.refusalMessage = status.refusal_message || state.refusalMessage;
     state.trainedDocs = status.documents || [];
@@ -682,7 +690,7 @@
         fileLabel.textContent =
           state.selectedFiles.length > 0
             ? state.selectedFiles.map((f) => f.name).join(', ')
-            : 'Drop .pdf, .txt, .md, .json, or .csv here or click to browse';
+            : 'Drop .pdf, .docx, .txt, .md, .json, or .csv here or click to browse';
       }
     };
 
