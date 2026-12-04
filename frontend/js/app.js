@@ -33,6 +33,12 @@
     }[m]));
   }
 
+  function formatChatText(str) {
+    return escapeHtml(str)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white font-semibold">$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em class="text-neutral-300 italic">$1</em>');
+  }
+
   function openModal(id) {
     const el = document.getElementById(id);
     if (!el) return;
@@ -257,13 +263,20 @@
       `;
     }
 
-    const badgeHtml = msg.allowed
-      ? `<span class="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+    let badgeHtml;
+    if (msg.replyType === 'conversational') {
+      badgeHtml = `<span class="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-400 border border-sky-500/20">
+           <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span> Discky Assistant
+         </span>`;
+    } else if (msg.allowed) {
+      badgeHtml = `<span class="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Grounded in Document
-         </span>`
-      : `<span class="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-400 border border-rose-500/20">
+         </span>`;
+    } else {
+      badgeHtml = `<span class="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-400 border border-rose-500/20">
            <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> Out of Scope Blocked
          </span>`;
+    }
 
     const sourcesHtml =
       msg.allowed && Array.isArray(msg.sources) && msg.sources.length > 0
@@ -291,7 +304,7 @@
             ${badgeHtml}
             <span class="text-[10px] text-neutral-600 font-mono">${escapeHtml(msg.timestamp)}</span>
           </div>
-          <p class="text-xs sm:text-sm text-neutral-200 leading-relaxed whitespace-pre-line">${escapeHtml(msg.text)}</p>
+          <div class="text-xs sm:text-sm text-neutral-200 leading-relaxed whitespace-pre-line">${formatChatText(msg.text)}</div>
           ${sourcesHtml}
         </div>
       </div>
@@ -338,6 +351,7 @@
       session.title = query.length > 34 ? query.slice(0, 34) + '...' : query;
     }
 
+    const priorHistory = session.messages.slice(-6);
     const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     session.messages.push({ role: 'user', text: query, timestamp: now });
     session.updatedAt = now;
@@ -352,7 +366,7 @@
       <div id="${loaderId}" class="flex justify-start">
         <div class="px-4 py-3 rounded-2xl bg-surface border border-borderDark text-xs text-neutral-400 flex items-center gap-2">
           <span class="w-1.5 h-1.5 rounded-full bg-neutral-400 animate-ping"></span>
-          Searching trained document boundaries...
+          Thinking...
         </div>
       </div>
       `
@@ -366,6 +380,7 @@
         query,
         engineMode: state.engineMode,
         geminiApiKey: state.geminiApiKey,
+        history: priorHistory,
         topicTitle: state.topicTitle,
         topicContent: state.topicContent,
         refusalMessage: state.refusalMessage,
@@ -374,6 +389,7 @@
     } catch (err) {
       result = {
         allowed: false,
+        reply_type: 'refusal',
         answer: `Error: ${err.message}`,
         sources: [],
       };
@@ -386,6 +402,7 @@
       role: 'ai',
       text: result.answer,
       allowed: Boolean(result.allowed),
+      replyType: result.reply_type || (result.allowed ? 'grounded' : 'refusal'),
       sources: result.sources || [],
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     });
