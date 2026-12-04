@@ -1,0 +1,111 @@
+What is Artificial Intelligence?
+
+Artificial Intelligence is a technology that allows machines and computer applications to mimic human intelligence, learning from experience via iterative processing and algorithmic training.
+You can think of AI as being a form of intelligence that is used to solve problems, come up with solutions, answer questions, make predictions, or offer strategic suggestions.
+Because AI can do all these things, it's become incredibly important to modern businesses and other types of organizations.
+AI systems work by combining large sets of data with intelligent, iterative processing algorithms to learn from patterns and features in the data that they analyze.
+Each time an AI system runs a round of data processing, it tests and measures its own performance and develops additional expertise.
+Because AI never needs a break, it can run through hundreds, thousands, or even millions of tasks extremely quickly, learning a great deal in very little time, and becoming extremely capable at whatever it's been trained to accomplish.
+But the trick to understanding how AI truly works is understanding the idea that AI isn't just a single computer program or application, but an entire discipline, or a science.
+The goal of AI science is to build a computer system that is capable of modeling human behavior so that it can use human-like thinking processes to solve complex problems.
+To accomplish this objective, AI systems utilize a whole series of techniques and processes, as well as a vast array of different technologies.
+By looking at these techniques and technologies, we can begin to really understand what AI actually does, and thus, how it works, so let's take a look at those next.
+
+What Technology Does AI Require?
+
+AI isn't new, but its widespread application and utility have skyrocketed in recent years thanks to considerable improvements in technology.
+In fact, the explosive growth of AI's scale and value is closely related to recent technological improvements, including:
+
+• Larger, More Accessible Data Sets - AI thrives on data, and has grown in importance alongside the rapid increase of data, along with better access to data. Without developments like "The Internet of Things", which produces a huge amount of data from connected devices, AI would have far fewer potential applications.
+
+• Graphical Processing Units - GPUs are one of the key enablers of AI's rising value, as they are critical to providing AI systems with the power to perform millions of calculations needed for interactive processing. GPUs provide the computing power needed for AI to rapidly process and interpret big data.
+
+• Intelligent Data Processing - New and more advanced algorithms allow AI systems to analyze data faster and at multiple levels simultaneously, helping those systems analyze data sets far faster so they can better and more quickly understand complex systems and predict rare events.
+
+• Application Programming Interfaces - APIs allow AI functions to be added to traditional computer programs and software applications, essentially making those systems and programs smarter by enhancing their ability to identify and understand patterns in data.
+
+How is AI Being Applied?
+
+To fully get how AI works, it's also important to understand where and how it's actually being applied.
+Fortunately, there are many examples of AI's use in the modern economy, including:
+
+• Retail - AI systems are being consulted to design more effective store layouts, handle stock management, and provide shopping suggestions, like via Amazon's "You May Also Like" recommendations.
+
+• Healthcare - AI technology has been trained to provide personalized medicine, including giving reminders about when patients need to take their medicine and suggestions for specific exercises they should perform to improve their recovery from injuries.
+
+• Manufacturing - AI solutions help forecast load and demand for factories, improving their efficiency, and allow factory managers to make better decisions about ordering materials, completion timetables, and other logistics issues.
+
+• Life Sciences - AI intelligence is actively applied to review complex data sets that are useful in testing new medicines, helping life science organizations get effective medicines to market faster.
+
+• Finance - AI tools are being leveraged to detect and prevent fraudulent financial transactions, provide more accurate assessments than traditional credit scores can, and automate all sorts of data-related tasks that were handled manually.
+
+Other Applications of AI
+
+• Manufacturing robots.
+• Self-driving cars.
+• Smart assistants.
+• Healthcare management.
+• Automated financial investing.
+• Virtual travel booking agent.
+• Social media monitoring.
+• Marketing chatbots.
+
+Advantages and Disadvantages of Artificial Intelligence Overview
+
+An artificial intelligence program is a program that is capable of learning and thinking. It is possible to consider anything to be artificial intelligence if it consists of a program performing a task that we would normally assume a human would perform.
+While artificial intelligence has many benefits, there are also drawbacks. The benefits of AI include efficiency through task automation, data analysis for informed decisions, assistance in medical diagnosis, and the advancement of autonomous vehicles. The drawbacks of AI include job displacement, ethical concerns about bias and privacy, security risks from hacking, a lack of human-like creativity and empathy.
+
+Advantages of Artificial Intelligence
+
+1. Reduction in Human Error
+One of the biggest benefits of Artificial Intelligence is that it can significantly reduce errors and increase accuracy and precision. The decisions taken by AI in every step is decided by information previously gathered and a certain set of algorithms. When programmed properly, these errors can be reduced to null.
+Example: An example of the reduction in human error through AI is the use of robotic surgery systems, which can perform complex procedures with precision and accuracy, reducing the risk of human error and improving patient safety in healthcare.
+
+2. Zero Risks
+Another big benefit of AI is that humans can overcome many risks by letting AI robots do them for us. Whether it be defusing a bomb, going to space, exploring the deepest parts of oceans, machines with metal bodies are resistant in nature and can survive unfriendly atmospheres. Moreover, they can provide accurate work with greater responsibility and not wear out easily.
+
+3. 24x7 Availability
+There are many studies that show humans are productive only about 3 to 4 hours in a day. Humans also need breaks and time offs to balance their work life and personal life. But AI can work endlessly without breaks. They think much faster than humans and perform multiple tasks at a time with accurate results. They can even handle tedious repetitive jobs easily with the help of AI algorithms.
+
+4. Digital Assistance
+Some of the most technologically advanced companies engage with users using digital assistants, which eliminates the need for human personnel. Many websites utilize digital assistants to deliver user-requested content. We can discuss our search with them in conversation. Some chatbots are built in a way that makes it difficult to tell whether we are conversing with a human or a chatbot.
+
+5. New Inventions
+In practically every field, AI is the driving force behind numerous innovations that will aid humans in resolving the majority of challenging issues. For instance, recent advances in AI-based technologies have allowed doctors to detect breast cancer in a woman at an earlier stage.
+
+6. Unbiased Decisions
+Human beings are driven by emotions, whether we like it or not. AI on the other hand, is devoid of emotions and highly practical and rational in its approach. A huge advantage of Artificial Intelligence is that it doesn't have any biased views, which ensures more accurate decision-making.
+
+7. Applicable in Daily Applications
+Today, our everyday lives are entirely dependent on mobile devices and the internet. We utilize a variety of apps, including Google Maps, Alexa, Siri, Cortana on Windows, OK Google, taking selfies, making calls, responding to emails, etc. With the use of various AI-based techniques, we can also anticipate today's weather and the days ahead.
+Example: About 20 years ago, you must have asked someone who had already been there for instructions when you were planning a trip. All you need to do now is ask Google where Bangalore is. The best route between you and Bangalore will be displayed, with Bangalore's location, on a Google map.
+
+8. AI can be applied efficiently in Risky Situations
+One of the main benefits of artificial intelligence is this. By creating an AI robot that can perform perilous tasks on our behalf, we can get beyond many of the dangerous restrictions that humans face. It can be utilized effectively in any type of natural or man-made calamity, whether it be going to Mars, defusing a bomb, exploring the deepest regions of the oceans, or mining for coal and oil.
+
+9. Medical Applications
+AI has also made significant contributions to the field of medicine, with applications ranging from diagnosis and treatment to drug discovery and clinical trials. AI-powered tools can help doctors and researchers analyze patient data, identify potential health risks, and develop personalized treatment plans. This can lead to better health outcomes for patients and help accelerate the development of new medical treatments and technologies.
+
+Disadvantages of Artificial Intelligence
+
+1. High Costs
+The ability to create a machine that can simulate human intelligence is no small feat. It requires plenty of time and resources and can cost a huge deal of money. AI also needs to operate on the latest hardware and software to stay updated and meet the latest requirements, thus making it quite costly.
+
+2. No Creativity
+A big disadvantage of AI is that it cannot learn to think outside the box. AI is capable of learning over time with pre-fed data and past experiences, but cannot be creative in its approach. A classic example is the bot Quill who can write Forbes earning reports. These reports only contain data and facts already provided to the bot. Although it is impressive that a bot can write an article on its own, it lacks the human touch present in other Forbes articles.
+
+3. Unemployment
+One application of artificial intelligence is a robot, which is displacing occupations and increasing unemployment (in a few cases). Therefore, some claim that there is always a chance of unemployment as a result of chatbots and robots replacing humans. For instance, robots are frequently utilized to replace human resources in manufacturing businesses in some more technologically advanced nations like Japan. This is not always the case, though, as it creates additional opportunities for humans to work while also replacing humans in order to increase efficiency.
+
+4. Make Humans Lazy
+AI applications automate the majority of tedious and repetitive tasks. Since we do not have to memorize things or solve puzzles to get the job done, we tend to use our brains less and less. This addiction to AI can cause problems to future generations.
+
+5. No Ethics
+Ethics and morality are important human features that can be difficult to incorporate into an AI. The rapid progress of AI has raised a number of concerns that one day, AI will grow uncontrollably, and eventually wipe out humanity. This moment is referred to as the AI singularity.
+
+6. Emotionless
+Since early childhood, we have been taught that neither computers nor other machines have feelings. Humans function as a team, and team management is essential for achieving goals. However, there is no denying that robots are superior to humans when functioning effectively, but it is also true that human connections, which form the basis of teams, cannot be replaced by computers.
+
+7. No Improvement
+Humans cannot develop artificial intelligence because it is a technology based on pre-loaded facts and experience. AI is proficient at repeatedly carrying out the same task, but if we want any adjustments or improvements, we must manually alter the codes. AI cannot be accessed and utilized akin to human intelligence, but it can store infinite data.
+Machines can only complete tasks they have been developed or programmed for; if they are asked to complete anything else, they frequently fail or provide useless results, which can have significant negative effects. Thus, we are unable to make anything conventional.
