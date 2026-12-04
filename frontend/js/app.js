@@ -9,7 +9,7 @@
     topicTitle: localStorage.getItem('discky_topic_title') || PRESETS.discky.title,
     topicContent: localStorage.getItem('discky_topic_content') || PRESETS.discky.content,
     refusalMessage: localStorage.getItem('discky_refusal_msg') || PRESETS.discky.refusal,
-    engineMode: localStorage.getItem('discky_engine_mode') || 'local',
+    engineMode: localStorage.getItem('discky_answer_mode') || 'gemini',
     geminiApiKey: localStorage.getItem('discky_gemini_key') || '',
     useGeminiEmbeddings: localStorage.getItem('discky_gemini_embeddings') === 'true',
     voiceEnabled: true,
@@ -97,7 +97,7 @@
         const vecLabel = state.vectorBackend === 'chromadb' ? 'ChromaDB' : 'BM25';
         headerBadgeEl.textContent = `${state.chunkCount} chunks · ${dbLabel} · ${vecLabel}`;
       } else {
-        headerBadgeEl.textContent = 'Zero-Hallucination Mode';
+        headerBadgeEl.textContent = 'Document questions';
       }
     }
 
@@ -271,34 +271,17 @@
     let badgeHtml;
     if (msg.replyType === 'conversational') {
       badgeHtml = `<span class="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-400 border border-sky-500/20">
-           <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span> Discky Assistant
+           <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span> Document index
          </span>`;
     } else if (msg.allowed) {
       badgeHtml = `<span class="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Grounded in Document
+           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Answer
          </span>`;
     } else {
       badgeHtml = `<span class="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-400 border border-rose-500/20">
-           <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> Out of Scope Blocked
+           <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> ${msg.replyType === 'error' ? 'Engine unavailable' : 'Insufficient evidence'}
          </span>`;
     }
-
-    const sourcesHtml =
-      msg.allowed && Array.isArray(msg.sources) && msg.sources.length > 0
-        ? `<div class="pt-2 border-t border-borderDark/70 space-y-1">
-             <div class="text-[10px] font-mono uppercase tracking-wider text-neutral-500">Matched Evidence</div>
-             ${msg.sources
-               .slice(0, 2)
-               .map(
-                 (s) => `
-                 <div class="text-[11px] text-neutral-400 bg-obsidian/70 border border-borderDark rounded-lg px-2.5 py-1.5">
-                   <span class="text-neutral-300 font-medium">${escapeHtml(s.source || 'Document')}:</span>
-                   ${escapeHtml((s.snippet || '').slice(0, 160))}${(s.snippet || '').length > 160 ? '...' : ''}
-                 </div>`
-               )
-               .join('')}
-           </div>`
-        : '';
 
     return `
       <div class="flex justify-start">
@@ -310,7 +293,7 @@
             <span class="text-[10px] text-neutral-600 font-mono">${escapeHtml(msg.timestamp)}</span>
           </div>
           <div class="text-xs sm:text-sm text-neutral-200 leading-relaxed whitespace-pre-line">${formatChatText(msg.text)}</div>
-          ${sourcesHtml}
+          
         </div>
       </div>
     `;
@@ -620,7 +603,7 @@
     state.useGeminiEmbeddings = Boolean(
       document.getElementById('geminiEmbeddingsCheckbox')?.checked
     );
-    localStorage.setItem('discky_engine_mode', state.engineMode);
+    localStorage.setItem('discky_answer_mode', state.engineMode);
     localStorage.setItem('discky_gemini_key', state.geminiApiKey);
     localStorage.setItem('discky_gemini_embeddings', String(state.useGeminiEmbeddings));
     updateStatusUI();
