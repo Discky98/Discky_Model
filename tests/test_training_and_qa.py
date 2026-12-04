@@ -63,6 +63,7 @@ def test_trainer_and_strict_local_qa(tmp_path: Path) -> None:
     in_scope = qa.answer("What is the warranty policy?", engine_mode="local")
     assert in_scope["allowed"] is True
     assert "3-year hardware warranty" in in_scope["answer"]
+    assert not in_scope["answer"].startswith(("According to", "Based on", "Here is"))
     assert len(in_scope["sources"]) >= 1
 
     out_of_scope = qa.answer("What is the capital of France?", engine_mode="local")
@@ -244,3 +245,18 @@ def test_database_and_session_persistence(tmp_path: Path, monkeypatch) -> None:
 
     del_res = client.delete("/api/sessions/sess_db_test")
     assert del_res.status_code == 200
+
+def test_late_evidence():
+    from app.qa_engine import _extract_document_answer
+    paragraph = "The manual contains general background information. " * 12
+    paragraph += "Calibration requires seven minutes."
+    answer = _extract_document_answer("How long does calibration take?", "Manual",
+                                      [{"text": paragraph}], {}, [])
+    assert answer == "Calibration requires seven minutes."
+
+def test_duration_question(tmp_path):
+    trainer = DisckyTrainer(store_path=tmp_path / "duration.json")
+    trainer.train(items=[("manual.txt", "Calibration requires seven minutes.")],
+                  topic_title="Manual", refusal_message="Unknown", replace_existing=True)
+    result = DisckyQAEngine(trainer).answer("How long does calibration take?")
+    assert result["allowed"] and "seven minutes" in result["answer"]
