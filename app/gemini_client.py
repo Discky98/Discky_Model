@@ -56,6 +56,7 @@ def generate_strict_answer(
     refusal_message: str,
     context_chunks: Sequence[dict],
     api_key: str,
+    history: Sequence[dict] | None = None,
     model: str = GEMINI_MODEL,
     timeout: float = 30.0,
 ) -> tuple[bool, str]:
@@ -71,24 +72,33 @@ def generate_strict_answer(
 
     refusal_token = "OUT_OF_SCOPE_REFUSAL"
     system_instruction = (
-        "You are Discky, a strict closed-domain document assistant.\n"
-        "Your ONLY source of truth is the <DOCUMENT_EXCERPTS> block below.\n\n"
+        "You are Discky, a helpful, conversational closed-domain AI chatbot.\n"
+        "Your ONLY source of factual truth is the <DOCUMENT_EXCERPTS> block below.\n\n"
         "CRITICAL RULES:\n"
-        "1. Answer using ONLY facts explicitly stated in <DOCUMENT_EXCERPTS>.\n"
-        "2. Never use outside world knowledge, assumptions, or facts not present in the excerpts.\n"
-        f"3. If the excerpts do not contain enough information to answer the question, reply with EXACTLY: {refusal_token}\n"
-        "4. Keep the answer concise, direct, and accurate.\n\n"
+        "1. Answer naturally and conversationally, using ONLY facts explicitly stated in <DOCUMENT_EXCERPTS>.\n"
+        "2. Use the conversation history to understand follow-up questions (like 'tell me more' or 'why?').\n"
+        "3. Never use outside world knowledge, assumptions, or facts not present in the excerpts.\n"
+        f"4. If the excerpts do not contain enough information to answer the question, reply with EXACTLY: {refusal_token}\n"
+        "5. Keep answers clear, well-structured, and concise.\n\n"
         f"Topic: {topic_title}\n"
         f"<DOCUMENT_EXCERPTS>\n{context_blocks}\n</DOCUMENT_EXCERPTS>"
     )
 
+    contents: list[dict] = []
+    for turn in (history or [])[-6:]:
+        role = "model" if turn.get("role") in ("ai", "assistant", "model") else "user"
+        text_part = (turn.get("text") or "").strip()
+        if text_part:
+            contents.append({"role": role, "parts": [{"text": text_part}]})
+    contents.append({"role": "user", "parts": [{"text": query}]})
+
     url = f"{GEMINI_BASE_URL}/{model}:generateContent"
     payload = {
         "systemInstruction": {"parts": [{"text": system_instruction}]},
-        "contents": [{"role": "user", "parts": [{"text": query}]}],
+        "contents": contents,
         "generationConfig": {
-            "temperature": 0.0,
-            "maxOutputTokens": 450,
+            "temperature": 0.1,
+            "maxOutputTokens": 550,
         },
     }
 
