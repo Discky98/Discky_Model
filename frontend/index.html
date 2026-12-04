@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discky — Document-Trained AI Workspace</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="./js/tailwind-config.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="h-screen w-screen flex bg-obsidian text-white selection:bg-white/20 selection:text-white">
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-30 hidden md:hidden transition-opacity"></div>
+
+  <!-- LEFT COLLAPSIBLE SIDEBAR -->
+  <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-72 bg-sidebar border-r border-borderDark flex flex-col justify-between transition-transform duration-300 ease-out -translate-x-full md:translate-x-0 shrink-0">
+
+    <!-- Top Section: Brand + New Session + Trained Knowledge Status -->
+    <div class="p-4 flex flex-col gap-3 border-b border-borderDark">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-lg bg-surface border border-borderLight flex items-center justify-center shadow-inner">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="text-white">
+              <circle cx="12" cy="12" r="9"></circle>
+              <circle cx="12" cy="12" r="3"></circle>
+              <line x1="12" y1="3" x2="12" y2="6"></line>
+            </svg>
+          </div>
+          <div class="flex items-baseline gap-1.5">
+            <span class="font-semibold tracking-tight text-sm text-white">Discky</span>
+            <span class="text-[10px] font-mono text-neutral-500">/disk/</span>
+          </div>
+          <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.06] text-neutral-400 border border-white/[0.06]">Guard</span>
+        </div>
+
+        <button id="closeSidebarBtn" type="button" class="md:hidden p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-surface" aria-label="Close sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- New Session Button -->
+      <button id="newSessionBtn" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-surface hover:bg-surfaceHover border border-borderDark hover:border-borderLight text-xs font-medium text-white transition-all group">
+        <span class="flex items-center gap-2">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-neutral-400 group-hover:text-white transition-colors">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          New Session
+        </span>
+        <kbd class="text-[10px] font-mono text-neutral-500 bg-obsidian px-1.5 py-0.5 rounded border border-borderDark">Ctrl+K</kbd>
+      </button>
+
+      <!-- Active Document / Knowledge Card -->
+      <button id="sidebarKnowledgeBtn" type="button" class="w-full text-left p-3 rounded-xl bg-gradient-to-b from-[#151515] to-[#101010] border border-borderDark hover:border-neutral-700 transition-all group">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            Strict Document Lock
+          </span>
+          <span class="text-[10px] text-neutral-500 group-hover:text-neutral-300 transition-colors flex items-center gap-1">
+            Train
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+            </svg>
+          </span>
+        </div>
+        <p id="sidebarTopicTitle" class="text-xs font-medium text-neutral-200 truncate">Discky Core Documentation</p>
+        <p id="sidebarTopicMeta" class="text-[11px] text-neutral-500 mt-0.5 truncate">Refuses all out-of-scope queries</p>
+      </button>
+    </div>
+
+    <!-- Middle Section: Session History -->
+    <div class="flex-1 overflow-y-auto px-3 py-3">
+      <div class="flex items-center justify-between px-2 mb-2">
+        <span class="text-[11px] font-medium uppercase tracking-wider text-neutral-500">Session History</span>
+        <span id="historyCount" class="text-[10px] font-mono text-neutral-600">0</span>
+      </div>
+      <div id="historyList" class="space-y-1"></div>
+    </div>
+
+    <!-- Bottom Section: Engine Settings -->
+    <div class="p-3 border-t border-borderDark bg-[#0B0B0B]">
+      <button id="openSettingsBtn" type="button" class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-neutral-400 hover:text-white hover:bg-surface transition-colors">
+        <span class="flex items-center gap-2">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          Engine &amp; Gemini API
+        </span>
+        <span id="engineBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Local RAG</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE AREA -->
+  <main class="flex-1 flex flex-col h-full relative bg-obsidian overflow-hidden">
+
+    <!-- Faded Technology Spider-Web / Neural Mesh Background Canvas -->
+    <canvas id="techWebCanvas"></canvas>
+
+    <!-- Top Header Bar -->
+    <header class="h-14 px-4 md:px-6 border-b border-borderDark/80 bg-obsidian/75 backdrop-blur-md flex items-center justify-between z-20 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="openSidebarBtn" type="button" class="md:hidden p-2 rounded-lg bg-surface border border-borderDark text-neutral-300 hover:text-white" aria-label="Open sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-xs font-medium text-neutral-300 truncate" id="activeSessionTitle">New Discky Session</span>
+          <span class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-surface border border-borderDark text-neutral-400 shrink-0">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="text-emerald-400">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            <span id="headerChunkBadge">Zero-Hallucination Mode</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Right Controls: Voice Toggle + Train Document Button -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="voiceToggleBtn" type="button" title="Toggle Speech Synthesis" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface hover:bg-surfaceHover border border-borderDark text-xs text-neutral-300 transition-colors">
+          <svg id="voiceIconOn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-white">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="voiceIconOff" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-neutral-500 hidden">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+          <span class="hidden sm:inline text-[11px]" id="voiceStatusLabel">Voice On</span>
+        </button>
+
+        <button id="headerTrainBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-black hover:bg-neutral-200 text-xs font-medium transition-colors shadow-sm">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+          </svg>
+          <span>Train Document</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Workspace Content -->
+    <div id="workspaceScroll" class="flex-1 overflow-y-auto px-4 md:px-8 pt-6 pb-36 scroll-smooth relative z-10">
+      <div class="max-w-3xl mx-auto flex flex-col items-center">
+
+        <!-- HERO INTERACTIVE MASCOT & TACTILE KEY STAGE -->
+        <section id="heroSection" class="w-full flex flex-col items-center justify-center pt-2 pb-6 select-none relative transition-all duration-300">
+
+          <!-- Floating Speech Bubble Toast -->
+          <div id="mascotSpeechBubble" class="mb-3 px-4 py-2 rounded-2xl bg-surface/95 border border-borderLight shadow-2xl backdrop-blur-md flex items-center gap-2.5 transition-all duration-300 opacity-0 translate-y-2 pointer-events-none max-w-md">
+            <div id="speechWave" class="flex items-center gap-0.5 h-4 shrink-0">
+              <span class="wave-bar w-0.5 bg-white rounded-full"></span>
+              <span class="wave-bar w-0.5 bg-white rounded-full"></span>
+              <span class="wave-bar w-0.5 bg-white rounded-full"></span>
+              <span class="wave-bar w-0.5 bg-white rounded-full"></span>
+            </div>
+            <span id="mascotSpeechText" class="text-xs font-medium text-neutral-100 truncate">"Hi, I'm Discky, your focused AI assistant."</span>
+          </div>
+
+          <!-- GLOSSY OBSIDIAN 3D-STYLED ROBOT MASCOT -->
+          <div id="mascotContainer" class="relative cursor-pointer group mascot-idle" title="Click or press the keycap below to wake Discky">
+            <div class="absolute -inset-6 rounded-full bg-sky-400/[0.04] blur-2xl group-hover:bg-sky-400/[0.08] transition-all duration-500 pointer-events-none"></div>
+
+            <svg id="hexMascotSvg" width="164" height="184" viewBox="0 0 220 245" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-[0_22px_36px_rgba(0,0,0,0.96)]">
+              <defs>
+                <radialGradient id="obsidianShell" cx="34%" cy="22%" r="76%">
+                  <stop offset="0%" stop-color="#3E4147" />
+                  <stop offset="22%" stop-color="#1E2024" />
+                  <stop offset="68%" stop-color="#0E0F12" />
+                  <stop offset="100%" stop-color="#060608" />
+                </radialGradient>
+                <linearGradient id="darkChrome" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#2C3036" />
+                  <stop offset="30%" stop-color="#7B828E" />
+                  <stop offset="55%" stop-color="#1F2227" />
+                  <stop offset="85%" stop-color="#585E68" />
+                  <stop offset="100%" stop-color="#181A1E" />
+                </linearGradient>
+                <radialGradient id="antennaSphere" cx="32%" cy="28%" r="70%">
+                  <stop offset="0%" stop-color="#D4DCE8" />
+                  <stop offset="25%" stop-color="#4B525E" />
+                  <stop offset="65%" stop-color="#111317" />
+                  <stop offset="100%" stop-color="#050507" />
+                </radialGradient>
+                <linearGradient id="visorGlass" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#050608" />
+                  <stop offset="55%" stop-color="#0A0D12" />
+                  <stop offset="100%" stop-color="#111822" />
+                </linearGradient>
+                <linearGradient id="visorReflection" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="rgba(255,255,255,0.22)" />
+                  <stop offset="100%" stop-color="rgba(255,255,255,0.0)" />
+                </linearGradient>
+                <linearGradient id="obsidianRim" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="rgba(255,255,255,0.42)" />
+                  <stop offset="40%" stop-color="rgba(255,255,255,0.08)" />
+                  <stop offset="100%" stop-color="rgba(125,211,252,0.22)" />
+                </linearGradient>
+                <filter id="iceBlueGlow" x="-35%" y="-35%" width="170%" height="170%">
+                  <feGaussianBlur stdDeviation="2.4" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              <!-- Antennas -->
+              <rect x="108.2" y="21" width="3.6" height="13" rx="1.5" fill="url(#darkChrome)" />
+              <ellipse cx="110" cy="34" rx="8" ry="2.6" fill="#2A2E35" stroke="rgba(255,255,255,0.2)" stroke-width="0.7" />
+              <circle cx="110" cy="16" r="7.5" fill="url(#antennaSphere)" stroke="rgba(255,255,255,0.25)" stroke-width="0.8" />
+
+              <rect x="52.5" y="34" width="3" height="34" rx="1.5" fill="url(#darkChrome)" />
+              <circle cx="54" cy="29" r="7.2" fill="url(#antennaSphere)" stroke="rgba(255,255,255,0.25)" stroke-width="0.8" />
+
+              <rect x="164.5" y="34" width="3" height="34" rx="1.5" fill="url(#darkChrome)" />
+              <circle cx="166" cy="29" r="7.2" fill="url(#antennaSphere)" stroke="rgba(255,255,255,0.25)" stroke-width="0.8" />
+
+              <!-- Torso & Arms -->
+              <rect x="93" y="114" width="34" height="14" rx="5" fill="url(#darkChrome)" stroke="#090A0C" stroke-width="1.2" />
+              <line x1="94" y1="119" x2="126" y2="119" stroke="#08090B" stroke-width="1.5" />
+              <line x1="94" y1="123.5" x2="126" y2="123.5" stroke="#08090B" stroke-width="1.5" />
+
+              <circle cx="67" cy="144" r="11" fill="#0B0C0E" stroke="url(#darkChrome)" stroke-width="2" />
+              <path d="M65 137 C46 144, 41 168, 49 189 C52 195, 61 193, 61 186 C56 171, 59 155, 70 148 Z" fill="url(#obsidianShell)" stroke="url(#obsidianRim)" stroke-width="1.2" />
+              <rect x="49" y="187" width="12" height="5" rx="2" transform="rotate(-18 55 189)" fill="url(#darkChrome)" />
+              <path d="M53 193 C53 200, 58 205, 65 206 M57 192 C58 198, 63 202, 69 202 M61 191 C63 195, 67 197, 71 197" stroke="#6B7280" stroke-width="2.4" stroke-linecap="round" />
+
+              <circle cx="153" cy="144" r="11" fill="#0B0C0E" stroke="url(#darkChrome)" stroke-width="2" />
+              <path d="M155 137 C174 144, 179 168, 171 189 C168 195, 159 193, 159 186 C164 171, 161 155, 150 148 Z" fill="url(#obsidianShell)" stroke="url(#obsidianRim)" stroke-width="1.2" />
+              <rect x="159" y="187" width="12" height="5" rx="2" transform="rotate(18 165 189)" fill="url(#darkChrome)" />
+              <path d="M167 193 C167 200, 162 205, 155 206 M163 192 C162 198, 157 202, 151 202 M159 191 C157 195, 153 197, 149 197" stroke="#6B7280" stroke-width="2.4" stroke-linecap="round" />
+
+              <path d="M72 132 C72 126, 148 126, 148 132 C151 164, 134 214, 110 218 C86 214, 69 164, 72 132 Z" fill="url(#obsidianShell)" stroke="url(#obsidianRim)" stroke-width="1.5" />
+              <path d="M97 210 C103 219, 117 219, 123 210 C115 213, 105 213, 97 210 Z" fill="#050507" stroke="rgba(255,255,255,0.14)" stroke-width="0.8" />
+              <path d="M80 140 C80 156, 84 174, 90 188" stroke="rgba(255,255,255,0.22)" stroke-width="3" stroke-linecap="round" />
+
+              <circle cx="110" cy="164" r="13.5" fill="#090A0D" stroke="url(#darkChrome)" stroke-width="2.2" />
+              <circle cx="110" cy="164" r="10.5" fill="none" stroke="rgba(125,211,252,0.22)" stroke-width="0.8" />
+              <text x="110" y="168" text-anchor="middle" fill="#BAE6FD" font-family="Inter, sans-serif" font-weight="700" font-size="10.5" letter-spacing="0.6">AI</text>
+
+              <!-- Head & Visor -->
+              <rect x="46" y="64" width="11" height="24" rx="4.5" fill="url(#darkChrome)" stroke="#090A0D" stroke-width="1.2" />
+              <line x1="47" y1="71" x2="56" y2="71" stroke="#090A0D" stroke-width="1.4" />
+              <line x1="47" y1="76" x2="56" y2="76" stroke="#090A0D" stroke-width="1.4" />
+              <line x1="47" y1="81" x2="56" y2="81" stroke="#090A0D" stroke-width="1.4" />
+
+              <rect x="163" y="64" width="11" height="24" rx="4.5" fill="url(#darkChrome)" stroke="#090A0D" stroke-width="1.2" />
+              <line x1="164" y1="71" x2="173" y2="71" stroke="#090A0D" stroke-width="1.4" />
+              <line x1="164" y1="76" x2="173" y2="76" stroke="#090A0D" stroke-width="1.4" />
+              <line x1="164" y1="81" x2="173" y2="81" stroke="#090A0D" stroke-width="1.4" />
+
+              <rect x="55" y="33" width="110" height="84" rx="42" fill="url(#obsidianShell)" stroke="url(#obsidianRim)" stroke-width="1.8" />
+              <path d="M72 46 C92 39, 128 39, 148 46" stroke="rgba(255,255,255,0.16)" stroke-width="1.2" stroke-linecap="round" />
+              <path d="M68 52 C74 42, 86 38, 100 37" stroke="rgba(255,255,255,0.48)" stroke-width="3.2" stroke-linecap="round" />
+
+              <rect x="66" y="53" width="88" height="50" rx="23" fill="url(#visorGlass)" stroke="url(#darkChrome)" stroke-width="2.2" />
+              <path d="M76 56 H144 C148 56, 150 62, 146 66 C126 70, 94 70, 74 66 C70 62, 72 56, 76 56 Z" fill="url(#visorReflection)" />
+
+              <g id="mascotFaceGroup" style="transition: transform 0.08s ease-out;">
+                <path id="leftBrow" d="M81 64 Q89 61 97 64" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.35" style="transition: transform 0.2s ease, opacity 0.2s ease;" />
+                <path id="rightBrow" d="M123 64 Q131 61 139 64" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.35" style="transition: transform 0.2s ease, opacity 0.2s ease;" />
+
+                <g id="leftEyeGroup">
+                  <g id="leftPupil" filter="url(#iceBlueGlow)">
+                    <circle cx="89" cy="76" r="8.2" stroke="#7DD3FC" stroke-width="3.2" fill="rgba(125,211,252,0.06)" />
+                    <circle cx="86.5" cy="73.5" r="1.4" fill="#E0F2FE" />
+                  </g>
+                  <rect id="leftEyelid" x="78" y="65" width="22" height="22" rx="11" fill="#080A0E" class="eyelid-blink" style="transform: scaleY(0);" />
+                </g>
+
+                <g id="rightEyeGroup">
+                  <g id="rightPupil" filter="url(#iceBlueGlow)">
+                    <circle cx="131" cy="76" r="8.2" stroke="#7DD3FC" stroke-width="3.2" fill="rgba(125,211,252,0.06)" />
+                    <circle cx="128.5" cy="73.5" r="1.4" fill="#E0F2FE" />
+                  </g>
+                  <rect id="rightEyelid" x="120" y="65" width="22" height="22" rx="11" fill="#080A0E" class="eyelid-blink" style="transform: scaleY(0);" />
+                </g>
+
+                <path id="mascotMouth" d="M103 86 Q110 92 117 86" stroke="#7DD3FC" stroke-width="3" stroke-linecap="round" fill="none" filter="url(#iceBlueGlow)" style="transition: d 0.2s ease;" />
+              </g>
+            </svg>
+          </div>
+
+          <!-- TACTILE MECHANICAL KEY TRIGGER BUTTON -->
+          <div id="keycapStage" class="mt-3 flex flex-col items-center">
+            <button id="tactileKeyBtn" type="button" class="keycap-btn flex flex-col justify-between p-3 text-left group focus:outline-none" aria-label="Wake Discky AI Assistant">
+              <div class="relative z-10 flex items-center justify-between w-full">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400/80 group-hover:bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]"></span>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-neutral-500 group-hover:text-neutral-300 transition-colors">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                </svg>
+              </div>
+              <span class="relative z-10 text-xs font-medium tracking-tight text-neutral-200 group-hover:text-white">discky</span>
+            </button>
+            <span class="mt-2.5 text-[11px] font-medium text-neutral-500 tracking-wide">Click to wake Discky</span>
+          </div>
+
+          <!-- Hero Heading (Collapsed automatically once chat begins) -->
+          <div id="heroIntroText" class="mt-5 text-center max-w-lg px-2">
+            <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+              Meet Discky. Document-Trained &amp; Strict.
+            </h1>
+            <p class="mt-2 text-xs sm:text-sm text-neutral-400 leading-relaxed">
+              Upload your document or paste knowledge, train Discky in Python, and ask questions strictly grounded in your material.
+            </p>
+          </div>
+        </section>
+
+        <!-- CHAT MESSAGE STREAM -->
+        <div id="chatStream" class="w-full space-y-4 mt-2"></div>
+
+      </div>
+    </div>
+
+    <!-- BOTTOM FLOATING COMMAND BAR INPUT -->
+    <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-obsidian via-obsidian/95 to-transparent pt-6 pb-4 px-4 md:px-8 z-20">
+      <div class="max-w-3xl mx-auto">
+
+        <!-- Quick Test Prompt Chips (Only shown on empty session) -->
+        <div id="samplePromptsRow" class="flex items-center gap-2 overflow-x-auto pb-2.5 no-scrollbar"></div>
+
+        <!-- Input Box -->
+        <form id="chatForm" class="relative flex items-center bg-surface border border-borderLight focus-within:border-neutral-500 rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.85)] transition-colors">
+          <input
+            id="userInput"
+            type="text"
+            autocomplete="off"
+            placeholder="Ask Discky a question about your trained document..."
+            class="w-full bg-transparent text-sm text-white placeholder-neutral-500 px-4 py-3.5 pr-24 focus:outline-none"
+          />
+          <div class="absolute right-2 flex items-center gap-1.5">
+            <button type="submit" id="sendBtn" class="px-3.5 py-1.5 rounded-xl bg-white text-black hover:bg-neutral-200 disabled:opacity-40 text-xs font-semibold transition-all flex items-center gap-1.5">
+              <span>Ask</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- MODAL 1: TRAIN DOCUMENT / KNOWLEDGE BASE -->
+  <div id="knowledgeModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-2xl bg-[#111111] border border-borderLight rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-borderDark flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-white">Train Discky on Your Document</h2>
+          <p class="text-xs text-neutral-400 mt-0.5">Upload a file or paste text. Discky only answers from what you train.</p>
+        </div>
+        <button id="closeKnowledgeModalBtn" type="button" class="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-surface">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <!-- Step 1: Topic Name + Input Mode Switch -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex-1">
+            <label class="block text-xs font-medium text-neutral-300 mb-1.5">Document / Topic Name</label>
+            <input id="topicTitleInput" type="text" placeholder="e.g., Company Handbook" class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-borderDark focus:border-neutral-500 text-xs text-white focus:outline-none" />
+          </div>
+          <div class="flex items-center gap-1 bg-obsidian p-1 rounded-xl border border-borderDark self-start sm:self-end">
+            <button id="tabUploadBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-black transition-colors">Upload File</button>
+            <button id="tabTextBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-neutral-400 hover:text-white transition-colors">Paste Text</button>
+          </div>
+        </div>
+
+        <!-- Upload Panel -->
+        <div id="uploadPanel" class="space-y-3">
+          <div id="docDropZone" class="border border-dashed border-borderLight hover:border-neutral-400 rounded-2xl p-6 text-center cursor-pointer bg-obsidian/70 transition-colors">
+            <input id="docFileInput" type="file" multiple accept=".pdf,.txt,.md,.json,.csv" class="hidden" />
+            <div class="text-xs font-medium text-neutral-200">Select documents to train</div>
+            <p id="selectedFilesLabel" class="text-[11px] text-neutral-400 mt-1">Drop .pdf, .txt, .md, .json, or .csv here or click to browse</p>
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <div id="trainedDocsList" class="flex flex-wrap gap-1.5"></div>
+            <button id="clearDocsBtn" type="button" class="text-[11px] text-neutral-500 hover:text-rose-400 shrink-0 transition-colors">Clear All</button>
+          </div>
+        </div>
+
+        <!-- Paste Text Panel -->
+        <div id="textPanel" class="hidden space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="block text-xs font-medium text-neutral-300">Document Content</label>
+            <div class="flex gap-1.5">
+              <button id="presetDisckyBtn" type="button" class="text-[11px] px-2 py-0.5 rounded bg-surface hover:bg-surfaceHover border border-borderDark text-neutral-300">Sample: Discky</button>
+              <button id="presetClinicBtn" type="button" class="text-[11px] px-2 py-0.5 rounded bg-surface hover:bg-surfaceHover border border-borderDark text-neutral-300">Sample: Clinic</button>
+            </div>
+          </div>
+          <textarea id="topicContentInput" rows="7" class="w-full p-3.5 rounded-xl bg-obsidian border border-borderDark focus:border-neutral-500 text-xs font-mono text-neutral-200 leading-relaxed focus:outline-none"></textarea>
+        </div>
+
+        <!-- Progressive Disclosure: Advanced Options -->
+        <div>
+          <button id="toggleAdvancedTrainBtn" type="button" class="text-[11px] text-neutral-400 hover:text-white transition-colors">
+            + Advanced options (refusal message &amp; append mode)
+          </button>
+          <div id="advancedTrainPanel" class="hidden mt-3 space-y-3 p-3.5 rounded-xl bg-obsidian border border-borderDark">
+            <label class="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+              <input id="replaceDocsCheckbox" type="checkbox" checked class="rounded border-borderDark bg-surface" />
+              <span>Replace previous trained documents (uncheck to add alongside existing docs)</span>
+            </label>
+            <div>
+              <label class="block text-xs font-medium text-neutral-300 mb-1.5">Out-of-Scope Refusal Message</label>
+              <input id="refusalMessageInput" type="text" class="w-full px-3.5 py-2 rounded-xl bg-surface border border-borderDark focus:border-neutral-500 text-xs text-neutral-300 focus:outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <p id="trainStatusFeedback" class="text-xs text-emerald-400 min-h-[1rem]"></p>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-borderDark bg-obsidian flex items-center justify-end gap-2">
+        <button id="cancelKnowledgeBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs text-neutral-400 hover:text-white">Cancel</button>
+        <button id="saveTrainBtn" type="button" class="px-4 py-2 rounded-xl bg-white text-black hover:bg-neutral-200 text-xs font-semibold">Train &amp; Lock Topic</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: ENGINE & GEMINI API SETTINGS -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-lg bg-[#111111] border border-borderLight rounded-2xl shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-borderDark flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-white">Inference Engine Settings</h2>
+          <p class="text-xs text-neutral-400 mt-0.5">Choose local Python retrieval or Gemini API synthesis.</p>
+        </div>
+        <button id="closeSettingsModalBtn" type="button" class="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-surface">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" id="modeLocalBtn" class="p-3 rounded-xl border text-left transition-all border-white bg-surface">
+            <div class="text-xs font-semibold text-white">Python Local Model</div>
+            <div class="text-[11px] text-neutral-400 mt-1">Offline TF-IDF &amp; BM25 chunk retrieval. No API key needed.</div>
+          </button>
+          <button type="button" id="modeGeminiBtn" class="p-3 rounded-xl border text-left transition-all border-borderDark bg-obsidian">
+            <div class="text-xs font-semibold text-white">Gemini API + RAG</div>
+            <div class="text-[11px] text-neutral-400 mt-1">Retrieves trained chunks and answers via <code class="text-neutral-300">gemini-2.5-flash</code>.</div>
+          </button>
+        </div>
+
+        <div id="geminiKeyContainer" class="hidden space-y-3">
+          <p id="serverGeminiKeyHint" class="hidden text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2">
+            Server <code class="font-mono">GEMINI_API_KEY</code> is already configured in <code class="font-mono">.env</code>. Leave blank below to use it.
+          </p>
+          <div>
+            <label class="block text-xs font-medium text-neutral-300 mb-1.5">Gemini API Key (Optional override)</label>
+            <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy..." class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-borderDark focus:border-neutral-500 text-xs font-mono text-white focus:outline-none" />
+          </div>
+          <label class="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+            <input id="geminiEmbeddingsCheckbox" type="checkbox" class="rounded border-borderDark bg-surface" />
+            <span>Also generate Gemini semantic embeddings when training documents</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-borderDark bg-obsidian flex items-center justify-end gap-2">
+        <button id="cancelSettingsBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs text-neutral-400 hover:text-white">Cancel</button>
+        <button id="saveSettingsBtn" type="button" class="px-4 py-2 rounded-xl bg-white text-black hover:bg-neutral-200 text-xs font-semibold">Apply Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Linked Modular Scripts -->
+  <script src="./js/tech-web.js"></script>
+  <script src="./js/mascot.js"></script>
+  <script src="./js/engine.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
