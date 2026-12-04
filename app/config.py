@@ -12,6 +12,13 @@ DATA_DIR = BASE_DIR / "data"
 DOCS_DIR = DATA_DIR / "docs"
 UPLOADS_DIR = DATA_DIR / "uploads"
 MODEL_STORE_PATH = DATA_DIR / "model_store.json"
+SQLITE_FALLBACK_PATH = DATA_DIR / "discky.db"
+
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+CHROMA_DIR = Path(os.getenv("CHROMA_DIR", str(DATA_DIR / "chroma_db")))
+if not CHROMA_DIR.is_absolute():
+    CHROMA_DIR = BASE_DIR / CHROMA_DIR
+CHROMA_COLLECTION = os.getenv("CHROMA_COLLECTION", "discky_documents").strip()
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
@@ -32,3 +39,4 @@ def ensure_data_dirs() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    CHROMA_DIR.mkdir(parents=True, exist_ok=True)
