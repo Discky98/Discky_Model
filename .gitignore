@@ -21,3 +21,5 @@ data/*.db
 .DS_Store
 Thumbs.db
 .vscode/
+.neon
+node_modules/
