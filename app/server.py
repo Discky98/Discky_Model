@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
@@ -18,6 +20,7 @@ from app.config import (
     UPLOADS_DIR,
     ensure_data_dirs,
 )
+from app.database import ChatMessage, ChatSession
 from app.document_loader import discover_documents, extract_text_from_bytes, load_document_file
 from app.qa_engine import DisckyQAEngine
 from app.trainer import DisckyTrainer
@@ -54,6 +57,7 @@ class AskRequest(BaseModel):
     query: str = Field(..., min_length=1)
     engine_mode: Literal["local", "gemini"] = "local"
     gemini_api_key: str | None = None
+    session_id: str | None = None
     history: list[ChatTurn] = Field(default_factory=list)
 
 
@@ -66,7 +70,7 @@ def create_app(
     ensure_data_dirs()
     trainer = DisckyTrainer(store_path=store_path)
 
-    if seed_default and not store_path.exists():
+    if seed_default and trainer.status()["total_chunks"] == 0:
         disk_docs = discover_documents(docs_dir)
         if disk_docs:
             items = [load_document_file(p) for p in disk_docs]
@@ -157,12 +161,76 @@ def create_app(
 
     @api.post("/api/ask")
     def ask_question(payload: AskRequest) -> dict:
-        return qa_engine.answer(
+        result = qa_engine.answer(
             query=payload.query,
             engine_mode=payload.engine_mode,
             gemini_api_key=payload.gemini_api_key,
             history=[turn.model_dump() for turn in payload.history],
         )
+        if payload.session_id:
+            with trainer.db.session() as db:
+                chat_sess = db.query(ChatSession).filter(ChatSession.id == payload.session_id).first()
+                if chat_sess is None:
+                    title = payload.query.strip()[:40] or "New Discky Session"
+                    chat_sess = ChatSession(id=payload.session_id, title=title)
+                    db.add(chat_sess)
+                else:
+                    chat_sess.updated_at = datetime.now(timezone.utc)
+                db.add(
+                    ChatMessage(
+                        session_id=payload.session_id,
+                        role="user",
+                        text=payload.query.strip(),
+                        allowed=True,
+                        reply_type="user",
+                        sources_json="[]",
+                    )
+                )
+                db.add(
+                    ChatMessage(
+                        session_id=payload.session_id,
+                        role="ai",
+                        text=result["answer"],
+                        allowed=bool(result.get("allowed", False)),
+                        reply_type=result.get("reply_type", "grounded"),
+                        sources_json=json.dumps(result.get("sources", [])),
+                    )
+                )
+                db.commit()
+        return result
+
+    @api.get("/api/sessions")
+    def list_sessions() -> list[dict]:
+        with trainer.db.session() as db:
+            sessions = db.query(ChatSession).order_by(ChatSession.updated_at.desc()).all()
+            return [
+                {
+                    "id": s.id,
+                    "title": s.title,
+                    "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+                    "messages": [
+                        {
+                            "role": m.role,
+                            "text": m.text,
+                            "allowed": m.allowed,
+                            "replyType": m.reply_type,
+                            "sources": json.loads(m.sources_json or "[]"),
+                            "timestamp": m.created_at.strftime("%I:%M %p") if m.created_at else "",
+                        }
+                        for m in s.messages
+                    ],
+                }
+                for s in sessions
+            ]
+
+    @api.delete("/api/sessions/{session_id}")
+    def delete_session_endpoint(session_id: str) -> dict:
+        with trainer.db.session() as db:
+            sess = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+            if sess is not None:
+                db.delete(sess)
+                db.commit()
+        return {"deleted": session_id}
 
     @api.delete("/api/documents")
     def clear_documents() -> dict:
