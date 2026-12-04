@@ -10,7 +10,7 @@ from typing import Iterable
 
 import pymupdf
 
-SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".pdf", ".json", ".csv", ".log"}
+SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".pdf", ".docx", ".json", ".csv", ".log"}
 
 
 def _decode_bytes(raw: bytes) -> str:
@@ -30,6 +30,28 @@ def _extract_pdf_bytes(raw: bytes) -> str:
             if text:
                 pages.append(f"[Page {idx}]\n{text}")
     return "\n\n".join(pages)
+
+
+def _extract_docx_bytes(raw: bytes) -> str:
+    try:
+        import docx
+    except ImportError as exc:
+        raise ValueError(
+            "python-docx is required to process .docx files. Run: pip install python-docx"
+        ) from exc
+
+    doc = docx.Document(io.BytesIO(raw))
+    parts: list[str] = []
+    for para in doc.paragraphs:
+        text = para.text.strip()
+        if text:
+            parts.append(text)
+    for table in doc.tables:
+        for row in table.rows:
+            cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+            if cells:
+                parts.append(" | ".join(cells))
+    return "\n\n".join(parts)
 
 
 def _extract_json_text(text: str) -> str:
@@ -85,6 +107,8 @@ def extract_text_from_bytes(filename: str, raw: bytes) -> str:
 
     if ext == ".pdf":
         return _extract_pdf_bytes(raw)
+    if ext == ".docx":
+        return _extract_docx_bytes(raw)
 
     text = _decode_bytes(raw)
     if ext == ".json":
