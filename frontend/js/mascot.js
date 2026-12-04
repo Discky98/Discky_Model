@@ -58,7 +58,10 @@
   }
 
   function formatForSpeech(text) {
-    return text.replace(/\bDiscky\b/gi, 'Disk');
+    return text
+      .replace(/\*\*/g, '')
+      .replace(/\*/g, '')
+      .replace(/\bDiscky\b/gi, 'Disk');
   }
 
   function speakText(text, voiceEnabled = true) {
@@ -70,7 +73,8 @@
     const mouth = document.getElementById('mascotMouth');
     if (!bubble || !speechTextEl || !mascotContainer) return;
 
-    const preview = text.length > 140 ? text.slice(0, 137) + '...' : text;
+    const cleanPlain = text.replace(/\*\*/g, '').replace(/\*/g, '').replace(/\n+/g, ' ');
+    const preview = cleanPlain.length > 140 ? cleanPlain.slice(0, 137) + '...' : cleanPlain;
     speechTextEl.textContent = `"${preview}"`;
     bubble.classList.remove('opacity-0', 'translate-y-2');
     bubble.classList.add('opacity-100', 'translate-y-0');

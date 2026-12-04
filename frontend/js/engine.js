@@ -93,8 +93,11 @@ Cancellation Policy: Please notify us at least 24 hours before your appointment 
     }
   }
 
-  async function askQuestion({ query, engineMode, geminiApiKey, topicTitle, topicContent, refusalMessage, backendOnline }) {
+  async function askQuestion({ query, engineMode, geminiApiKey, history, topicTitle, topicContent, refusalMessage, backendOnline }) {
     if (backendOnline) {
+      const cleanHistory = Array.isArray(history)
+        ? history.slice(-6).map((m) => ({ role: m.role, text: m.text }))
+        : [];
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -102,6 +105,7 @@ Cancellation Policy: Please notify us at least 24 hours before your appointment 
           query,
           engine_mode: engineMode,
           gemini_api_key: geminiApiKey || undefined,
+          history: cleanHistory,
         }),
       });
       if (!res.ok) {
