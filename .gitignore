@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Environment & secrets
+.env
+.env.local
+
+# Trained runtime artifacts & user uploads
+data/model_store.json
+data/uploads/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
