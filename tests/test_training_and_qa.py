@@ -1,0 +1,136 @@
+"""Tests for Discky document loading, training, strict QA, and FastAPI server."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pymupdf
+from fastapi.testclient import TestClient
+
+from app.document_loader import extract_text_from_bytes
+from app.qa_engine import DisckyQAEngine
+from app.server import create_app
+from app.trainer import DisckyTrainer
+
+
+def _make_sample_pdf_bytes(text: str) -> bytes:
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), text)
+    pdf_bytes = doc.tobytes()
+    doc.close()
+    return pdf_bytes
+
+
+def test_document_loader_formats() -> None:
+    txt = extract_text_from_bytes("notes.txt", b"Hello Discky world")
+    assert "Hello Discky world" in txt
+
+    js = extract_text_from_bytes("data.json", b'{"project": "Discky", "port": 8000}')
+    assert "project: Discky" in js
+    assert "port: 8000" in js
+
+    csv_text = extract_text_from_bytes("items.csv", b"name,price\nPro,12\n")
+    assert "name: Pro | price: 12" in csv_text
+
+    pdf_bytes = _make_sample_pdf_bytes("Discky PDF Manual: Backup happens daily at 2 AM.")
+    pdf_text = extract_text_from_bytes("manual.pdf", pdf_bytes)
+    assert "Backup happens daily at 2 AM." in pdf_text
+
+
+def test_trainer_and_strict_local_qa(tmp_path: Path) -> None:
+    store = tmp_path / "model_store.json"
+    trainer = DisckyTrainer(store_path=store)
+    status = trainer.train(
+        items=[
+            (
+                "handbook.txt",
+                "Company Name: Nova Robotics.\n"
+                "Warranty Policy: All Nova arms include a 3-year hardware warranty.\n"
+                "Support Email: support@novarobotics.example\n",
+            )
+        ],
+        topic_title="Nova Robotics Handbook",
+        refusal_message="Strictly outside Nova Robotics Handbook.",
+    )
+    assert status["total_chunks"] >= 1
+    assert store.exists()
+
+    qa = DisckyQAEngine(trainer)
+
+    in_scope = qa.answer("What is the warranty policy?", engine_mode="local")
+    assert in_scope["allowed"] is True
+    assert "3-year hardware warranty" in in_scope["answer"]
+    assert len(in_scope["sources"]) >= 1
+
+    out_of_scope = qa.answer("What is the capital of France?", engine_mode="local")
+    assert out_of_scope["allowed"] is False
+    assert out_of_scope["answer"] == "Strictly outside Nova Robotics Handbook."
+
+
+def test_gemini_mode_strict_grounding(tmp_path: Path, monkeypatch) -> None:
+    store = tmp_path / "model_store.json"
+    trainer = DisckyTrainer(store_path=store)
+    trainer.train(
+        items=[("policy.md", "Refund window is 14 days from purchase with receipt.")],
+        topic_title="Store Policy",
+        refusal_message="Outside Store Policy.",
+    )
+    qa = DisckyQAEngine(trainer)
+
+    def fake_generate_strict_answer(**kwargs):
+        assert "14 days" in kwargs["context_chunks"][0]["text"]
+        return True, "You have a 14-day refund window with a receipt."
+
+    monkeypatch.setattr("app.qa_engine.generate_strict_answer", fake_generate_strict_answer)
+
+    res = qa.answer("What is the refund window?", engine_mode="gemini", gemini_api_key="test-key")
+    assert res["allowed"] is True
+    assert "14-day" in res["answer"]
+    assert res["engine"] == "gemini"
+
+
+def test_fastapi_endpoints_and_static_links(tmp_path: Path) -> None:
+    app = create_app(store_path=tmp_path / "api_store.json", seed_default=True)
+    client = TestClient(app)
+
+    # Verify separated frontend files are served and linked cleanly
+    html_resp = client.get("/")
+    assert html_resp.status_code == 200
+    assert "./css/styles.css" in html_resp.text
+    assert "./js/app.js" in html_resp.text
+
+    assert client.get("/css/styles.css").status_code == 200
+    assert client.get("/js/app.js").status_code == 200
+
+    # Train via PDF upload
+    pdf_bytes = _make_sample_pdf_bytes(
+        "Solar Grid Spec: Maximum inverter output is 12 kilowatts."
+    )
+    upload_resp = client.post(
+        "/api/train/upload",
+        data={
+            "topic_title": "Solar Grid Spec",
+            "refusal_message": "Only Solar Grid Spec questions are allowed.",
+            "replace_existing": "true",
+        },
+        files={"files": ("solar.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert upload_resp.status_code == 200
+    assert upload_resp.json()["topic_title"] == "Solar Grid Spec"
+
+    # Ask in-scope
+    ask_ok = client.post("/api/ask", json={"query": "What is the maximum inverter output?"})
+    assert ask_ok.status_code == 200
+    assert ask_ok.json()["allowed"] is True
+    assert "12 kilowatts" in ask_ok.json()["answer"]
+
+    # Ask out-of-scope
+    ask_no = client.post("/api/ask", json={"query": "Who won the 1998 World Cup?"})
+    assert ask_no.status_code == 200
+    assert ask_no.json()["allowed"] is False
+
+    # Clear trained data
+    del_resp = client.delete("/api/documents")
+    assert del_resp.status_code == 200
+    assert del_resp.json()["total_chunks"] == 0
